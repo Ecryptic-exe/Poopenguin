@@ -156,7 +156,8 @@ class TsaibeeStatistics:
         if time.monotonic() < self._expires.get(key, 0):
             source = self._cache[key]
             if source is None:
-                raise StatisticsUnavailable("No public statistics available")
+                msg = "No public statistics available"
+                raise StatisticsUnavailable(msg)
             return source
         retry_ttl = min(self.ttl, 300)
         try:

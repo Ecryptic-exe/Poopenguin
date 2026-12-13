@@ -45,6 +45,20 @@ def yt_search_link(title: str, difficulty: str) -> str:
     )
 
 
+def card_jacket_url(
+    song_id: int, default_url: str | None, alternate: str | None
+) -> str | None:
+    from chuni_penguin.config import config
+
+    if song_id != 2698 or alternate in (None, "default"):
+        return default_url
+    if alternate == "none":
+        return None
+    if config.web.serve_assets and config.web.is_accessible:
+        return f"{config.web.base_url}/assets/jackets/{song_id}_{alternate}.webp"
+    return default_url
+
+
 def get_jacket_url(song: "Song") -> str | None:
     from chuni_penguin.config import config
 

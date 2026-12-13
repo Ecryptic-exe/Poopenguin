@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, override
 
@@ -8,14 +7,14 @@ from discord.ext.commands import Context
 from chuni_penguin.utils import floor_to_ndp
 from chuni_penguin.utils.chunithm_i18n import ui_text
 
-from ._pagination import PaginationView
+from ._pagination import SerializedPaginationView
 from .b30 import B30PageSource
 
 if TYPE_CHECKING:
     from chuni_penguin.types import Score
 
 
-class B30N20View(PaginationView):
+class B30N20View(SerializedPaginationView):
     def __init__(
         self,
         ctx: Context,
@@ -41,8 +40,6 @@ class B30N20View(PaginationView):
         )
 
         self.heading = heading
-        self._edit_lock = asyncio.Lock()
-        self._revision = 0
         super().__init__(ctx, self.new20 if n20 or not b30 else self.best30)
         self.add_item(self.show_best30)
         self.add_item(self.show_new20)
@@ -74,12 +71,8 @@ class B30N20View(PaginationView):
         *,
         frame: B30PageSource | None = None,
     ):
-        self._revision += 1
-        revision = self._revision
-        if not interaction.response.is_done():
-            await interaction.response.defer()
-        async with self._edit_lock:
-            if revision != self._revision:
+        async with self.page_edit(interaction) as current:
+            if not current:
                 return
             if frame is not None and frame is not self.source:
                 self.source = frame

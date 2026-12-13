@@ -211,8 +211,20 @@ class ChunithmNetAdapter(NetworkAdapter):
     async def get_recent_scores(self) -> list[RecentScore]:
         soup = await self._request_as_soup("GET", "/mobile/record/playlog", check_status=True)
 
+        records = soup.css(".frame02.w400")
+        if not records:
+            # A maintenance page can also return HTTP 200. Require an explicit
+            # empty-history notice before treating this as a successful read.
+            notices = {"プレイ履歴はありません", "プレイ履歴がありません"}
+            if not any(
+                line.strip().rstrip("。") in notices
+                for line in soup.body.text(separator="\n").splitlines()
+            ):
+                msg = "Unexpected CHUNITHM-NET play history page"
+                raise NetworkError(msg)
+            return []
         return await self._process_records(
-            [parse_basic_recent_record(record) for record in soup.css(".frame02.w400")],
+            [parse_basic_recent_record(record) for record in records],
         )
 
     async def get_detailed_recent_score(self, score: RecentScore) -> RecentScore:

@@ -13,6 +13,7 @@ from chuni_penguin.types import (
 )
 from chuni_penguin.utils import floor_to_ndp
 from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, ui_text
+from chuni_penguin.utils.formatting import card_jacket_url
 
 
 class ScoreCardEmbed(discord.Embed):
@@ -30,19 +31,11 @@ class ScoreCardEmbed(discord.Embed):
         language = language or get_chunithm_language()
         super().__init__(color=record.chart.difficulty.color())
 
-        self.set_thumbnail(url=record.song.jacket_url)
-
-        if record.song.id == 2698:
-            if synthesis_alt_jacket == "none":
-                self.set_thumbnail(url=None)
-            elif (
-                synthesis_alt_jacket not in (None, "default")
-                and config.web.serve_assets
-                and config.web.is_accessible
-            ):
-                self.set_thumbnail(
-                    url=f"{config.web.base_url}/assets/jackets/2698_{synthesis_alt_jacket}.webp"
-                )
+        self.set_thumbnail(
+            url=card_jacket_url(
+                record.song.id, record.song.jacket_url, synthesis_alt_jacket
+            )
+        )
 
         if show_lamps:
             lamps: list[ChainLamp | ClearLamp | ComboLamp] = (
