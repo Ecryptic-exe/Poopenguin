@@ -1,4 +1,6 @@
-from collections.abc import Sequence
+import asyncio
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -262,3 +264,21 @@ class PaginationView(PenguinView, Generic[PageT]):
         # this should always happen since this button only shows up if there's a max page.
         if max_pages is not None:
             await self.show_page(interaction, max_pages - 1)
+
+
+class SerializedPaginationView(PaginationView[PageT]):
+    """Only the most recent pending navigation may edit the message."""
+
+    def __init__(self, ctx: Context, source: PageSourceProtocol[PageT]):
+        self._edit_lock = asyncio.Lock()
+        self._revision = 0
+        super().__init__(ctx, source)
+
+    @asynccontextmanager
+    async def page_edit(self, interaction: Interaction) -> AsyncIterator[bool]:
+        self._revision += 1
+        revision = self._revision
+        if not interaction.response.is_done():
+            await interaction.response.defer()
+        async with self._edit_lock:
+            yield revision == self._revision

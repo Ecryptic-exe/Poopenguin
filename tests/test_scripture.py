@@ -339,3 +339,26 @@ async def test_missing_intent_reports_actionable_reason(caplog):
             await bot.load_extension(EXTENSION)
         assert "Guild Messages and Message Content" in caplog.text
         assert bot.get_cog("ScriptureReply") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mixed", [False, True])
+async def test_empty_edition_reload_preserves_working_index(local_settings, mixed):
+    settings = local_settings / "settings.json"
+    editions = ["sample.jsonl"]
+    if mixed:
+        editions.append("second.jsonl")
+        (local_settings / "second.jsonl").write_bytes(
+            (local_settings / "sample.jsonl").read_bytes()
+        )
+    settings.write_text(
+        json.dumps({"editions": editions, "match_mode": "bm25"}), encoding="utf-8"
+    )
+    async with offline_bot() as bot:
+        await bot.load_extension(EXTENSION)
+        (local_settings / "sample.jsonl").write_bytes(b"  \n")
+        with pytest.raises(commands.ExtensionFailed):
+            await bot.reload_extension(EXTENSION)
+        restored = cast("ScriptureReply", bot.get_cog("ScriptureReply"))
+        quote = restored.index.lookup(VERSE)
+        assert quote and quote.citation == CITATION

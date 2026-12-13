@@ -270,6 +270,7 @@ class QuoteIndex:
             blocked = {variant_key(key) for key in blocked}
         entries = {}
         for path in paths:
+            has_records = False
             with path.open(encoding="utf-8-sig") as source:
                 for line_no, line in enumerate(source, 1):
                     if not line.strip():
@@ -301,6 +302,7 @@ class QuoteIndex:
                         detail = f"{path.name}:{line_no}: invalid quotation record"
                         raise ValueError(detail) from None
 
+                    has_records = True
                     key = normalized(text)
                     blocked_key = variant_key(key) if use_variants else key
                     if blocked_key in blocked or not has_minimum_length(key):
@@ -309,6 +311,9 @@ class QuoteIndex:
                     entries.setdefault(
                         key, Quote(text.strip(), reference, edition.strip())
                     )
+            if not has_records:
+                detail = f"{path.name}: empty quotation edition"
+                raise ValueError(detail)
         if not use_variants:
             return cls(entries)
 

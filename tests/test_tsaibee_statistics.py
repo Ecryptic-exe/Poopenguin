@@ -14,7 +14,6 @@ from chuni_penguin.services.tsaibee_statistics import (
 )
 from chuni_penguin.ui.tsaibee_statistics import statistics_embeds
 
-
 ALL = {"MAS": [[45, 1030, 997096, 2, 148, 245, 362, 595, 946, 126, 196]]}
 BANDS = {
     "MAS": {
@@ -131,7 +130,8 @@ async def test_source_failure_without_fallback_cools_down_then_recovers(
     service = TsaibeeStatistics(
         transport=httpx.MockTransport(respond), fallback=tmp_path
     )
-    for now in (1000.0, 1309.0):
+    for instant in (1000.0, 1309.0):
+        now = instant
         if failed_endpoint == "/lib-stat-song":
             with pytest.raises(StatisticsUnavailable):
                 await service.chart(45, "MAS")

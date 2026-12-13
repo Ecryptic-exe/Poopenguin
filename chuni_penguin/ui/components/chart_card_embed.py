@@ -17,6 +17,7 @@ from chuni_penguin.utils import (
     yt_search_link,
 )
 from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, ui_text
+from chuni_penguin.utils.formatting import card_jacket_url
 
 if TYPE_CHECKING:
     from chuni_penguin.database import Chart
@@ -41,19 +42,11 @@ class ChartCardEmbed(discord.Embed):
             description=escape_markdown(chart.song.artist),
         )
 
-        self.set_thumbnail(url=get_jacket_url(chart.song))
-
-        if chart.song.id == 2698:
-            if synthesis_alt_jacket == "none":
-                self.set_thumbnail(url=None)
-            elif (
-                synthesis_alt_jacket not in (None, "default")
-                and config.web.serve_assets
-                and config.web.is_accessible
-            ):
-                self.set_thumbnail(
-                    url=f"{config.web.base_url}/assets/jackets/{chart.song.id}_{synthesis_alt_jacket}.webp"
-                )
+        self.set_thumbnail(
+            url=card_jacket_url(
+                chart.song.id, get_jacket_url(chart.song), synthesis_alt_jacket
+            )
+        )
 
         self.add_field(
             name=ui_text(language, "Category"),

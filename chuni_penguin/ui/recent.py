@@ -9,7 +9,7 @@ from discord.ext.commands import Context
 from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, ui_text
 
 from ._base import MessageKwargs
-from ._pagination import ListPageSource, PaginationView
+from ._pagination import ListPageSource, PaginationView, SerializedPaginationView
 from .components.score_card_embed import ScoreCardEmbed
 
 if TYPE_CHECKING:
@@ -77,7 +77,7 @@ class RecentRecordsPageSource(ListPageSource[list["RecentScore"]]):
         }
 
 
-class RecentRecordsView(PaginationView):
+class RecentRecordsView(SerializedPaginationView):
     def __init__(
         self,
         ctx: Context,
@@ -95,8 +95,6 @@ class RecentRecordsView(PaginationView):
             network_client_manager
         )
         self._network_lock = asyncio.Lock()
-        self._edit_lock = asyncio.Lock()
-        self._revision = 0
         self._selected: int | None = None
         self._details: dict[int, RecentScore] = {}
 
@@ -142,13 +140,9 @@ class RecentRecordsView(PaginationView):
         return await super()._before_start(content=content)
 
     async def show_page(self, interaction: discord.Interaction, page_index: int):
-        self._revision += 1
-        revision = self._revision
         self._selected = None
-        if not interaction.response.is_done():
-            await interaction.response.defer()
-        async with self._edit_lock:
-            if revision != self._revision:
+        async with self.page_edit(interaction) as current:
+            if not current:
                 return
             self.dropdown.options = self._options[page_index]
             for option in self.dropdown.options:

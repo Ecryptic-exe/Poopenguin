@@ -12,6 +12,7 @@ from discord.ext.commands import Context
 
 from chuni_penguin.adapters.base import NetworkAdapter
 from chuni_penguin.adapters.chunithm_net import ChunithmNetAdapter
+from chuni_penguin.adapters.errors import NetworkError
 from chuni_penguin.database import PlayerSource
 from chuni_penguin.services.native_scores import PartialScoreSync
 from chuni_penguin.services.player_sources import PlayerSourceService, SourceError
@@ -29,6 +30,7 @@ from chuni_penguin.ui.b30n20 import B30N20View
 from chuni_penguin.ui.imported_b50 import imported_b50_pages
 from chuni_penguin.ui.panel import PanelMenu, PanelRoute, SourceSelect, session_for
 from chuni_penguin.ui.recent import RecentRecordsView
+from chuni_penguin.utils.formatting import card_jacket_url
 from tests.test_panels import assert_rows
 from tests.test_panels import ctx as ctx_fixture
 from tests.test_panels import interaction as panel_interaction
@@ -292,4 +294,87 @@ async def test_recent_detail_keeps_account_navigation_and_private_message(ctx):
     assert any(isinstance(control, PanelMenu) for control in view.children)
     assert_rows(view)
     manager.__aexit__.assert_awaited_once()
+    view.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("empty_history", [True, False])
+async def test_recent_page_must_confirm_empty_history_before_sync(
+    database, tmp_path, empty_history
+):
+    service = PlayerSourceService(database, vault_path=tmp_path / "key")
+    await database.writer.add(
+        PlayerSource(
+            discord_id=11, source="net", status="synced", synced_at="previous success"
+        )
+    )
+    html = "<html>maintenance</html>"
+    if empty_history:
+        html = "<div>プレイ履歴はありません。</div>"
+
+    class Adapter(ChunithmNetAdapter):
+        def __init__(self, client):
+            self._client = client
+            self.database = database
+            self.discord_id = 11
+            self.get_minimal_profile = AsyncMock()
+            self.get_all_personal_bests = AsyncMock(return_value=[1])
+
+    @asynccontextmanager
+    async def connection():
+        async with httpx.AsyncClient(
+            base_url="https://fixture.invalid",
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, text=html)),
+        ) as client:
+            yield Adapter(client)
+
+    if empty_history:
+        _, recent, _ = await service.sync_native(11, "net", connection())
+        assert recent == 0
+    else:
+        with pytest.raises(NetworkError):
+            await service.sync_native(11, "net", connection())
+        stored = await service.get(11, "net")
+        assert stored.status == "failed"
+        assert stored.synced_at == "previous success"
+
+
+@pytest.mark.parametrize(
+    ("song_id", "alternate", "available", "expected"),
+    [
+        (45, "none", True, "original"),
+        (2698, "none", False, None),
+        (2698, "default", True, "original"),
+        (2698, "alt", False, "original"),
+        (2698, "alt", True, "https://fixture.invalid/assets/jackets/2698_alt.webp"),
+    ],
+)
+def test_card_jacket_selection(song_id, alternate, available, expected, monkeypatch):
+    web = SimpleNamespace(
+        serve_assets=True, is_accessible=available, base_url="https://fixture.invalid"
+    )
+    monkeypatch.setattr("chuni_penguin.config.config", SimpleNamespace(web=web))
+    assert card_jacket_url(song_id, "original", alternate) == expected
+
+
+@pytest.mark.asyncio
+async def test_delayed_navigation_cannot_overwrite_newer_page(monkeypatch):
+    view = B30N20View(context(), [play(i) for i in range(9)], [])
+    edit = AsyncMock()
+    monkeypatch.setattr(view, "edit_message", edit)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def wait_for_ack():
+        entered.set()
+        await release.wait()
+
+    first = interaction()
+    first.response.defer = wait_for_ack
+    pending = asyncio.create_task(view.show_page(first, 1))
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    await view.show_page(interaction(), 2)
+    release.set()
+    await pending
+    assert view.current_page == 2
+    edit.assert_awaited_once()
     view.stop()

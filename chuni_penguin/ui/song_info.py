@@ -13,6 +13,7 @@ from chuni_penguin.database import Chart, Song
 from chuni_penguin.types import Difficulty
 from chuni_penguin.utils import get_jacket_url, sdvxin_link, yt_search_link
 from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
+from chuni_penguin.utils.formatting import card_jacket_url
 
 from ._pagination import FormatPageReturn, ListPageSource, PaginationView
 
@@ -88,25 +89,17 @@ class SongInfoEmbed(discord.Embed):
             )
 
         super().__init__(title=song.title, color=discord.Color.yellow())
-        self.set_thumbnail(url=get_jacket_url(song))
+        self.set_thumbnail(
+            url=card_jacket_url(song.id, get_jacket_url(song), synthesis_alt_jacket)
+        )
 
-        if song.id == 2698 and synthesis_alt_jacket == "none":
-            self.set_thumbnail(url=None)
-
-        if config.web.serve_assets and config.web.is_accessible:
-            if song.id == 2698 and synthesis_alt_jacket not in (
-                None,
-                "none",
-                "default",
-            ):
-                self.set_thumbnail(
-                    url=f"{config.web.base_url}/assets/jackets/{song.id}_{synthesis_alt_jacket}.webp"
-                )
-
-            if fun_mode and song.id in (45, 8100):
-                self.set_thumbnail(
-                    url=f"{config.web.base_url}/assets/jackets/45_67.webp"
-                )
+        if (
+            fun_mode
+            and song.id in (45, 8100)
+            and config.web.serve_assets
+            and config.web.is_accessible
+        ):
+            self.set_thumbnail(url=f"{config.web.base_url}/assets/jackets/45_67.webp")
 
         if fun_mode and song.id == 881:
             self.set_footer(
