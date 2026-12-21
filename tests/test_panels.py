@@ -1241,6 +1241,21 @@ async def test_reduced_slash_entries_retain_poopenguin_and_original_compare(ctx)
         "gacha",
         "copypasta",
         "keyword",
+        "join",
+        "play",
+        "control",
+        "stop",
+        "leave",
+        "fuckoff",
+        "tts",
+        "previous",
+        "pause",
+        "next",
+        "playmode",
+        "queue",
+        "nowplaying",
+        "add",
+        "search",
     }
     assert ctx.bot.tree.get_command("sync") is None
     assert ctx.bot.panel_commands["sync"].checks

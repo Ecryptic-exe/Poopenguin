@@ -219,11 +219,11 @@ class VoiceCog(commands.Cog, name="Voice"):
         else:
             await ctx.message.add_reaction("✅")
 
-    @commands.hybrid_command("stop")
+    @commands.hybrid_command("radiostop")
     @commands.bot_has_permissions(add_reactions=True)
     @logged_prefix_command
     async def stop(self, ctx: PenguinContext):
-        """Stops the currently running radio or guessing game.."""
+        """Stops the currently running radio or guessing game."""
 
         channel_is_guessing_game = False
         channel_is_radio = False

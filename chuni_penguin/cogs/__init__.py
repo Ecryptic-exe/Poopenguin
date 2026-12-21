@@ -227,6 +227,7 @@ DEFAULT_EXTENSIONS = (
         _ROOT + "poopenguin.scripture_cog", ("ScriptureReply",),
         optional=True, default_enabled=False,
     ),
+    ExtensionSpec(_ROOT + "media_voice", ("MediaVoice",), required_services=("permissions", "errors")),
     *(ExtensionSpec(
         _ROOT + "poopenguin." + key + "_cog", (name,),
         required_services=("permissions",), optional=optional,

@@ -1,0 +1,476 @@
+import asyncio
+from collections import defaultdict
+from struct import pack, unpack_from
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import discord
+import pytest
+from discord.ext import commands
+from discord.ui.view import ViewStore
+
+from chuni_penguin.cogs import media_voice
+from chuni_penguin.cogs.media_voice import session as playback
+from chuni_penguin.cogs.media_voice import youtube
+from chuni_penguin.cogs.media_voice.audio import FRAME_BYTES, PCMInput, VoiceMix
+from chuni_penguin.cogs.media_voice.session import (
+    PlaybackMode,
+    QueueEntry,
+    VoiceSession,
+)
+from chuni_penguin.cogs.media_voice.views import (
+    ControlView,
+    SearchResults,
+    TrackForm,
+    queue_embed,
+)
+from chuni_penguin.cogs.media_voice.youtube import Stream, Track, video_id_from_link
+from chuni_penguin.cogs.poopenguin import config as preferences
+
+
+@pytest.fixture
+def languages(monkeypatch):
+    settings = {"language": {"42": "chinese", "43": "english"}}
+    monkeypatch.setattr(preferences, "load_settings", lambda: settings)
+    return settings["language"]
+
+
+def channel_for(guild_id):
+    return SimpleNamespace(guild=SimpleNamespace(id=guild_id), id=123, mention="<#123>")
+
+
+@pytest.mark.asyncio
+async def test_mode_button_and_command_follow_guild_language(languages):
+    cog = Mock()
+    changed = Mock()
+    session = VoiceSession(Mock(), channel_for(42), "ffmpeg", changed)
+    other = VoiceSession(Mock(), channel_for(43), "ffmpeg", Mock())
+    panel = ControlView(cog, session)
+    interaction = SimpleNamespace(response=SimpleNamespace(defer=AsyncMock()))
+    assert "順序播放" in panel.render().footer.text
+    for mode, label in (
+        (PlaybackMode.ONE, "單曲重複"),
+        (PlaybackMode.SHUFFLE, "隨機播放"),
+        (PlaybackMode.OFF, "順序播放"),
+    ):
+        await panel.mode.callback(interaction)
+        assert session.mode is mode
+        assert label in panel.render().footer.text
+        assert panel.mode.label == queue_embed(session).footer.text == label
+        assert other.mode is PlaybackMode.OFF
+    assert changed.call_count == interaction.response.defer.await_count == 3
+    cog.component_member.assert_called_with(interaction, "playmode")
+    cog.require_session.assert_called_with(
+        cog.component_member.return_value, expected=session
+    )
+    languages["42"] = "english"
+    cog.require_session.return_value = session
+    ctx = SimpleNamespace(author=Mock(), send=AsyncMock())
+    await media_voice.MediaVoice.playmode.callback(cog, ctx)
+    ctx.send.assert_awaited_once_with("Playback mode is now Repeat one.")
+    assert panel.render().description == "Nothing is playing."
+    assert panel.mode.label == "Repeat one"
+    assert panel.queue.label == queue_embed(session).title == "Queue"
+    with pytest.raises(commands.CommandError, match="No track to skip"):
+        session.skip()
+    target = media_voice.PlaybackTarget(session.channel, session)
+    assert TrackForm(cog, target, "search").title == "Search YouTube"
+    track = Track("abcdefghijk", "原曲 {title}", 10, "channel")
+    results = SearchResults(cog, target, [track], 19, "play")
+    assert results.select.placeholder == "Choose a video to play"
+    assert results.select.options[0].label == track.title
+
+
+@pytest.mark.asyncio
+async def test_repeat_only_on_success_and_manual_skip_advances(monkeypatch, languages):
+    session = VoiceSession(Mock(), channel_for(42), "ffmpeg", Mock())
+    first, second = (QueueEntry(Track(name, name, 10, ""), None) for name in "ab")
+    stream = Stream(first.track, "https://example.test/audio", "", direct=False)
+    repeating = asyncio.Event()
+
+    async def play_track(track, source):
+        if track is second.track:
+            raise OSError
+        if source is stream:
+            repeating.set()
+            await asyncio.Event().wait()
+        return stream
+
+    play = AsyncMock(side_effect=play_track)
+    monkeypatch.setattr(session, "_stream_music", play)
+    try:
+        session.cycle_mode()
+        session.add(first)
+        session.add(second)
+        await asyncio.wait_for(repeating.wait(), 1)
+        assert session.current is first
+        assert list(session.queue) == [second]
+        assert not session.history
+        session.skip()
+        assert session.current is second
+        assert list(session.history) == [first]
+        await session._music_task
+        assert session.current is None
+        assert play.await_count == 3
+    finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
+async def test_shuffle_draws_once_and_off_preserves_remaining_order(
+    monkeypatch, languages
+):
+    session = VoiceSession(Mock(), channel_for(42), "ffmpeg", Mock())
+    monkeypatch.setattr(session, "_play", lambda *_: asyncio.Event().wait())
+    monkeypatch.setattr(playback.random, "randrange", lambda count: count - 1)
+    entries = [QueueEntry(Track(name, name, 10, ""), None) for name in "abcb"]
+    try:
+        for entry in entries:
+            session.add(entry)
+        session.cycle_mode()
+        session.cycle_mode()
+        assert session.current is entries[0]
+        session.skip()
+        assert session.current is entries[3]
+        session.cycle_mode()
+        session.skip()
+        assert session.current is entries[1]
+        session.skip()
+        assert session.current is entries[2]
+        session.skip()
+        assert session.current is None
+    finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
+async def test_music_and_speech_mix_and_only_music_pauses():
+    mix = VoiceMix()
+    mix.music = music = PCMInput()
+    mix.speech = speech = PCMInput()
+    music_frame = pack("<h", 4000) * (FRAME_BYTES // 2)
+    speech_frame = pack("<h", 8000) * (FRAME_BYTES // 2)
+    await music.put(music_frame)
+    await music.put(music_frame)
+    await speech.put(speech_frame)
+    await speech.put(speech_frame)
+
+    assert unpack_from("<h", mix.read())[0] == 6600
+    assert music.frames_played == speech.frames_played == 1
+    mix.music_paused = True
+    assert unpack_from("<h", mix.read())[0] == 5200
+    assert music.frames_played == 1
+    assert speech.frames_played == 2
+    mix.music_paused = False
+    assert unpack_from("<h", mix.read())[0] == 1400
+    assert music.frames_played == 2
+
+
+@pytest.mark.asyncio
+async def test_prebuffer_refills_without_repeating_or_delaying_speech():
+    ready = Mock()
+    music = PCMInput(capacity=4, prebuffer=3, on_ready=ready)
+    mix = VoiceMix()
+    mix.music = music
+    mix.speech = speech = PCMInput()
+    frame = pack("<h", 4000) * (FRAME_BYTES // 2)
+    await music.put(frame)
+    await speech.put(frame)
+    ready.assert_not_called()
+    assert unpack_from("<h", mix.read())[0] == 2600
+    assert music.frames_played == 0
+    await music.put(frame)
+    await music.put(frame)
+    ready.assert_called_once_with(music)
+    for _ in range(3):
+        assert unpack_from("<h", mix.read())[0] == 1400
+    assert mix.read() == bytes(FRAME_BYTES)
+    await music.put(frame)
+    assert mix.read() == bytes(FRAME_BYTES)
+    drain = asyncio.create_task(music.drain())
+    await asyncio.sleep(0)
+    assert unpack_from("<h", mix.read())[0] == 1400
+    assert mix.read() == bytes(FRAME_BYTES)
+    await asyncio.wait_for(drain, 1)
+    assert music.frames_played == music.frames_written == 4
+    ready.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [None, TimeoutError, OSError])
+async def test_resume_after_truncation_preserves_queued_audio(monkeypatch, failure):
+    track = Track("abcdefghijk", "long", 10, "channel")
+    first = Stream(track, "https://example.test/old", "", direct=False)
+    second = Stream(track, "https://example.test/new", "", direct=False)
+    resolve = AsyncMock(return_value=second)
+    monkeypatch.setattr(playback, "resolve_stream", resolve)
+    voice = Mock()
+    session = VoiceSession(voice, Mock(), "ffmpeg", Mock())
+    buffered = asyncio.Event()
+
+    async def decode(pcm, ffmpeg, url, *, input_options):
+        if url == first.url:
+            for index in range(251):
+                await pcm.put(pack("<H", index))
+            assert pcm.frames_played == 0
+            if failure:
+                raise failure
+            return
+        assert url == second.url
+        assert input_options[-2:] == ("-ss", "5.020")
+        for index in range(251, 500):
+            await pcm.put(pack("<H", index))
+        buffered.set()
+
+    monkeypatch.setattr(playback, "decode_pcm", decode)
+    entry = playback.QueueEntry(track, None)
+    try:
+        session.add(entry, first)
+        await asyncio.wait_for(buffered.wait(), 4)
+        resolve.assert_awaited_once_with(track.video_id)
+        voice.play.assert_called_once()
+        pcm = session.mix.music
+        assert [pcm.read() for _ in range(500)] == [pack("<H", i) for i in range(500)]
+        assert pcm.read() is None
+        await asyncio.wait_for(session._music_task, 1)
+        assert list(session.history) == [entry]
+        assert session.current is None
+    finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
+async def test_skip_cancels_pending_recovery(monkeypatch):
+    track = Track("abcdefghijk", "long", 6000, "channel")
+    resolve = AsyncMock()
+    monkeypatch.setattr(playback, "resolve_stream", resolve)
+    session = VoiceSession(Mock(), Mock(), "ffmpeg", Mock())
+    failed = asyncio.Event()
+
+    async def fail(*args, **kwargs):
+        failed.set()
+        raise TimeoutError
+
+    monkeypatch.setattr(playback, "decode_pcm", fail)
+    session.add(
+        playback.QueueEntry(track, None),
+        Stream(track, "https://example.test", "", direct=False),
+    )
+    await asyncio.wait_for(failed.wait(), 1)
+    session.skip()
+    await session.close()
+    resolve.assert_not_awaited()
+    assert not session._tasks
+
+
+@pytest.mark.asyncio
+async def test_range_options_are_only_for_supported_direct_recordings(monkeypatch):
+    track = Track("abcdefghijk", "long", 8800, "channel")
+    stream = Stream(track, "https://example.test/music", "")
+    help_result = SimpleNamespace(stdout=b"-request_size <int64>")
+    probe = Mock(return_value=help_result)
+    monkeypatch.setattr(youtube.subprocess, "run", probe)
+    try:
+        options = await stream.playback_options("ffmpeg-modern", 227760)
+        assert options[options.index("-request_size") + 1] == "1048576"
+        assert options[-2:] == ("-ss", "4555.200")
+        assert "-reconnect" in options and "-reconnect_at_eof" not in options
+        help_result.stdout = b""
+        older = await stream.playback_options("ffmpeg-old", 0)
+        assert "-request_size" not in older and "-ss" not in older
+        live = Stream(track, stream.url, "", live=True)
+        assert await live.playback_options("ffmpeg-modern", 500) == live.input_options
+    finally:
+        youtube._range_options.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_repeated_stream_failures_are_bounded(monkeypatch):
+    track = Track("abcdefghijk", "bad", 120, "channel")
+    stream = Stream(track, "https://example.test/bad", "", direct=False)
+    fail = AsyncMock(side_effect=OSError)
+    resolve = AsyncMock(return_value=stream)
+    monkeypatch.setattr(playback, "decode_pcm", fail)
+    monkeypatch.setattr(playback, "resolve_stream", resolve)
+    monkeypatch.setattr(playback.asyncio, "sleep", AsyncMock())
+    session = VoiceSession(Mock(), Mock(), "ffmpeg", Mock())
+    notify = AsyncMock()
+    session.add(playback.QueueEntry(track, notify), stream)
+    await session._music_task
+    assert session.current is None and not session.history
+    assert fail.await_count == 4 and resolve.await_count == 3
+    notify.send.assert_awaited_once()
+    await session.close()
+
+
+@pytest.mark.asyncio
+async def test_slash_commands_prefix_aliases_and_control_rows(monkeypatch, languages):
+    async with commands.Bot("!", intents=discord.Intents.none()) as bot:
+        bot.services = SimpleNamespace(radios=SimpleNamespace(states={}), games=None)
+        await bot.load_extension("chuni_penguin.cogs.voice")
+        await bot.load_extension("chuni_penguin.cogs.media_voice")
+        cog = bot.get_cog("MediaVoice")
+        names = {
+            "join": "j",
+            "play": "p",
+            "control": "ctl",
+            "tts": "readchat",
+            "stop": "st",
+            "leave": "dc",
+            "fuckoff": "fo",
+            "previous": "prev",
+            "pause": "pp",
+            "next": "mnext",
+            "playmode": "pmode",
+            "queue": "q",
+            "nowplaying": "np",
+            "add": "addsong",
+            "search": "ytsearch",
+        }
+        for name, alias in names.items():
+            assert bot.tree.get_command(name).binding is cog
+            assert bot.get_command(alias) is bot.get_command(name)
+        assert bot.tree.get_command("radiostop").binding is bot.get_cog("Voice")
+        assert bot.get_command("loop") is bot.get_command("playmode")
+
+        session = VoiceSession(Mock(), channel_for(42), "ffmpeg", Mock())
+        monkeypatch.setattr(cog, "require_session", Mock(return_value=session))
+        send = AsyncMock()
+        monkeypatch.setattr(commands.Context, "send", send)
+        await cog.control.callback(cog, SimpleNamespace(author=Mock()))
+        panel = send.await_args.kwargs["view"]
+        rows = defaultdict(list)
+        for button in panel.children:
+            rows[button.row].append(button.label)
+        assert dict(rows) == {
+            0: ["前一首", "暫停", "下一首", "退出通話"],
+            1: ["播放清單", "正在播放", "加歌", "搜尋歌曲", "順序播放"],
+        }
+
+
+@pytest.mark.asyncio
+async def test_discord_message_update_after_editing_controls(languages):
+    session = VoiceSession(Mock(), channel_for(42), "ffmpeg", Mock())
+    panel = ControlView(Mock(), session)
+    store = ViewStore(Mock())
+    store.add_view(panel, 123)
+
+    async def edit(**kwargs):
+        # Feed the edited buttons back through discord.py's MESSAGE_UPDATE path.
+        store.update_from_message(123, kwargs["view"].to_components())
+
+    panel.message = SimpleNamespace(edit=AsyncMock(side_effect=edit))
+    try:
+        session.mix.music_paused = True
+        panel.refresh()
+        await panel._refresh_task
+        assert panel.pause.label == "播放"
+        session.mix.music_paused = False
+        panel.refresh()
+        await panel._refresh_task
+        assert panel.pause.label == "暫停"
+        assert panel.message.edit.await_count == 2
+    finally:
+        panel.stop()
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "<https://youtu.be/abcdefghijk?t=42>",
+        "https://music.youtube.com/watch?v=abcdefghijk&list=PL123",
+        "www.youtube.com/shorts/abcdefghijk?si=123",
+        "https://www.youtube.com/live/abcdefghijk",
+    ],
+)
+def test_youtube_links_resolve_to_one_video(link):
+    assert video_id_from_link(link) == "abcdefghijk"
+
+
+def test_search_terms_and_non_youtube_urls_are_distinguished():
+    assert video_id_from_link("台灣鋼琴演奏") is None
+    with pytest.raises(commands.CommandError, match="YouTube"):
+        video_id_from_link("https://youtu.be.example.org/abcdefghijk")
+    with pytest.raises(commands.CommandError, match="YouTube"):
+        video_id_from_link("https://www.youtube.com/playlist?list=PL123")
+
+
+@pytest.mark.asyncio
+async def test_play_autoconnects_queues_and_clears_on_leave(monkeypatch, languages):
+    guild = SimpleNamespace(id=42, me=object(), voice_client=None)
+    channel = Mock(spec=discord.VoiceChannel, id=9, guild=guild)
+    channel.permissions_for.return_value = discord.Permissions(
+        view_channel=True, connect=True, speak=True
+    )
+    voice = Mock(spec=discord.VoiceClient, channel=channel)
+    channel.connect = AsyncMock(return_value=voice)
+    member = Mock(
+        spec=discord.Member, guild=guild, id=19, voice=SimpleNamespace(channel=channel)
+    )
+    cog = media_voice.MediaVoice(Mock())
+    first = Track("abcdefghijk", "第一首", 30, "頻道")
+    second = Track("ABCDEFGHIJK", "第二首", 60, "頻道")
+    resolve = AsyncMock(
+        side_effect=[
+            Stream(first, "https://example.test/1", ""),
+            Stream(second, "https://example.test/2", ""),
+        ]
+    )
+    monkeypatch.setattr(media_voice, "resolve_stream", resolve)
+    monkeypatch.setattr(media_voice.shutil, "which", lambda _: "ffmpeg")
+    monkeypatch.setattr(VoiceSession, "_play", lambda *_: asyncio.Event().wait())
+
+    target = cog.playback_target(member)
+    assert "開始播放" in await cog.add_video(member, None, target, first.video_id)
+    assert "已加入播放清單" in await cog.add_video(
+        member, None, target, second.video_id
+    )
+    session = cog.sessions[guild.id]
+    assert session.current.track == first
+    assert [entry.track for entry in session.queue] == [second]
+    channel.connect.assert_awaited_once()
+
+    session.skip()
+    assert session.current.track == second
+    session.previous()
+    assert session.current.track == first
+    assert [entry.track for entry in session.queue] == [second]
+
+    await cog.leave_session(member)
+    voice.disconnect.assert_awaited_once_with(force=True)
+    assert session.closed and not session.queue and not session._tasks
+    assert guild.id not in cog.sessions
+
+
+@pytest.mark.asyncio
+async def test_tts_reads_only_messages_in_the_active_voice_channel(monkeypatch):
+    guild = SimpleNamespace(id=42)
+    channel = Mock(spec=discord.VoiceChannel, id=9, guild=guild)
+    voice = Mock(spec=discord.VoiceClient, channel=channel)
+    voice.is_connected.return_value = True
+    member = Mock(spec=discord.Member, guild=guild, id=19, bot=False)
+    cog = media_voice.MediaVoice(Mock())
+    session = VoiceSession(voice, channel, "ffmpeg", Mock())
+    session.speak = Mock()
+    cog.sessions[guild.id] = session
+    monkeypatch.setattr(cog, "_check_permission", Mock())
+    context = AsyncMock(
+        side_effect=[SimpleNamespace(prefix="!"), SimpleNamespace(prefix=None)]
+    )
+    monkeypatch.setattr(commands.Bot, "get_context", context)
+
+    for channel_id, text in (
+        (8, "其他頻道"),
+        (9, "!p 歌名"),
+        (9, "你好 https://example.test"),
+    ):
+        message = Mock(
+            author=member, channel=SimpleNamespace(id=channel_id), clean_content=text
+        )
+        message.is_system.return_value = False
+        await cog.on_message(message)
+
+    session.speak.assert_called_once_with("你好")
+    session.set_tts(enabled=False)
+    await cog.on_message(message)
+    assert context.await_count == 2

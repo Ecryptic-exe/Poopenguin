@@ -1,0 +1,320 @@
+"""Playback state for one voice connection."""
+
+import asyncio
+import logging
+import random
+from collections import deque
+from collections.abc import Callable, Coroutine
+from contextlib import suppress
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any
+
+import aiohttp
+import discord
+from discord.ext import commands
+from edge_tts.exceptions import EdgeTTSException
+
+from .audio import PCMInput, VoiceMix, decode_pcm, synthesize
+from .i18n import text
+from .youtube import Stream, Track, resolve_stream
+
+_log = logging.getLogger(__name__)
+_PLAYBACK_ERRORS = (
+    commands.CommandError,
+    discord.ClientException,
+    discord.opus.OpusError,
+    discord.opus.OpusNotLoaded,
+    OSError,
+    TimeoutError,
+)
+_TTS_ERRORS = (*_PLAYBACK_ERRORS, aiohttp.ClientError, EdgeTTSException)
+
+
+class PlaybackMode(StrEnum):
+    OFF = "mode_off"
+    ONE = "mode_one"
+    SHUFFLE = "mode_shuffle"
+
+
+@dataclass(frozen=True, slots=True)
+class QueueEntry:
+    track: Track
+    notify: discord.abc.Messageable | None
+
+
+class VoiceSession:
+    def __init__(
+        self,
+        voice: discord.VoiceClient,
+        channel: discord.VoiceChannel,
+        ffmpeg: str,
+        changed: Callable[[VoiceSession], None],
+    ):
+        self.voice = voice
+        self.channel = channel
+        self.ffmpeg = ffmpeg
+        self.closed = False
+        self.current: QueueEntry | None = None
+        self.queue: deque[QueueEntry] = deque()
+        self.history: deque[QueueEntry] = deque(maxlen=50)
+        self.tts_enabled = True
+        self.mode = PlaybackMode.OFF
+        self.mix = VoiceMix()
+        self._speech_queue: deque[str] = deque()
+        self._music_task: asyncio.Task[None] | None = None
+        self._speech_task: asyncio.Task[None] | None = None
+        self._tasks: set[asyncio.Task[None]] = set()
+        self._loop = asyncio.get_running_loop()
+        self._output_running = False
+        self._changed = changed
+
+    @property
+    def elapsed(self) -> int:
+        music = self.mix.music
+        return music.frames_played // 50 if music is not None else 0
+
+    def _spawn(self, coro: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
+        task = asyncio.create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._task_done)
+        return task
+
+    def _task_done(self, task: asyncio.Task[None]):
+        self._tasks.discard(task)
+        if not task.cancelled() and (error := task.exception()) is not None:
+            _log.error("Voice session task failed", exc_info=error)
+
+    def _start_output(self):
+        if self._output_running or not self.mix.active or self.closed:
+            return
+        self.voice.play(self.mix, after=self._after_output)
+        self._output_running = True
+
+    def _after_output(self, error: Exception | None):
+        with suppress(RuntimeError):  # The bot's event loop may have shut down.
+            self._loop.call_soon_threadsafe(self._output_finished, error)
+
+    def _output_finished(self, error: Exception | None):
+        self._output_running = False
+        if self.closed:
+            return
+        if error is None and self.voice.is_connected():
+            # An input can arrive just after the audio thread ran out of work.
+            try:
+                self._start_output()
+            except _PLAYBACK_ERRORS as exc:
+                error = exc
+            else:
+                return
+        if error is not None:
+            _log.warning("Discord audio output stopped", exc_info=error)
+        self.voice.stop()
+        self.clear_speech()
+        self.queue.clear()
+        self._start_track(None)
+
+    def add(self, entry: QueueEntry, stream: Stream | None = None) -> bool:
+        if self.current is None:
+            self._start_track(entry, stream)
+            return True
+        if len(self.queue) >= 100:
+            message = text(self.channel, "queue_full")
+            raise commands.CommandError(message)
+        self.queue.append(entry)
+        self._changed(self)
+        return False
+
+    def cycle_mode(self) -> str:
+        modes = tuple(PlaybackMode)
+        self.mode = modes[(modes.index(self.mode) + 1) % len(modes)]
+        self._changed(self)
+        return text(self.channel, "mode_changed", mode=text(self.channel, self.mode))
+
+    def _advance(self):
+        if not self.queue:
+            self._start_track(None)
+            return
+        # Draw without replacement. Switching back to FIFO preserves the order
+        # of the remaining requests, including duplicate titles.
+        index = (
+            random.randrange(len(self.queue))
+            if self.mode is PlaybackMode.SHUFFLE
+            else 0
+        )
+        entry = self.queue[index]
+        del self.queue[index]
+        self._start_track(entry)
+
+    def _music_ready(self, pcm: PCMInput):
+        if self.closed or self._music_task is not asyncio.current_task():
+            return
+        self.mix.music = pcm
+        self._start_output()
+        self._changed(self)
+
+    async def _decode_stream(self, stream: Stream, pcm: PCMInput):
+        options = await stream.playback_options(self.ffmpeg, pcm.frames_written)
+        await decode_pcm(pcm, self.ffmpeg, stream.url, input_options=options)
+        duration = stream.track.duration
+        if (
+            not stream.live
+            and duration is not None
+            and pcm.frames_written < (duration - 2) * 50
+        ):
+            # A truncated HTTP response can still give FFmpeg exit code 0.
+            message = "YouTube 串流提前結束。"
+            raise OSError(message)
+
+    async def _stream_music(self, track: Track, stream: Stream | None) -> Stream:
+        # Keep up to 12 seconds (~2.2 MiB) ahead, starting after two seconds
+        # of decoded music. TTS has its own low-latency buffer.
+        pcm = PCMInput(capacity=600, prebuffer=100, on_ready=self._music_ready)
+        retries = 0
+        while True:
+            # One FIFO spans retries. Seek past queued frames too, otherwise
+            # reconnecting replays everything still waiting in the buffer.
+            offset = pcm.frames_written
+            try:
+                stream = stream or await resolve_stream(track.video_id)
+                await self._decode_stream(stream, pcm)
+            except (OSError, commands.CommandError) as exc:
+                if pcm.frames_written - offset >= 30 * 50:
+                    retries = 0
+                if retries >= 3:
+                    raise
+                retries += 1
+                _log.warning(
+                    "YouTube %s interrupted at %.2fs (%s), refreshing stream (%d/3)",
+                    track.video_id,
+                    pcm.frames_written / 50,
+                    type(exc).__name__,
+                    retries,
+                )
+                stream = None
+                await asyncio.sleep(2 ** (retries - 1))
+            else:
+                await pcm.drain()
+                return stream
+
+    def _start_track(self, entry: QueueEntry | None, stream: Stream | None = None):
+        if (
+            self._music_task is not None
+            and self._music_task is not asyncio.current_task()
+        ):
+            self._music_task.cancel()
+        self.mix.music = None
+        self.mix.music_paused = False
+        self.current = entry
+        self._music_task = self._spawn(self._play(entry, stream)) if entry else None
+        self._changed(self)
+
+    async def _play(self, entry: QueueEntry, stream: Stream | None):
+        failure = None
+        repeat = False
+        try:
+            stream = await self._stream_music(entry.track, stream)
+        except _PLAYBACK_ERRORS as exc:
+            failure = exc
+            _log.warning(
+                "Could not play YouTube video %s", entry.track.video_id, exc_info=exc
+            )
+        else:
+            repeat = self.mode is PlaybackMode.ONE
+            if not repeat:
+                self.history.append(entry)
+        finally:
+            if self._music_task is asyncio.current_task() and not self.closed:
+                if repeat:
+                    self._start_track(entry, stream)
+                else:
+                    self._advance()
+        if failure is not None and not self.closed and entry.notify is not None:
+            title = discord.utils.escape_markdown(entry.track.title[:150])
+            with suppress(discord.HTTPException):
+                await entry.notify.send(
+                    text(self.channel, "failed", title=title),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+
+    def previous(self) -> str:
+        if not self.history:
+            message = text(self.channel, "no_previous")
+            raise commands.CommandError(message)
+        if self.current is not None:
+            self.queue.appendleft(self.current)
+        self._start_track(self.history.pop())
+        return text(self.channel, "went_back")
+
+    def toggle_pause(self) -> str:
+        if self.current is None:
+            message = text(self.channel, "nothing_playing")
+            raise commands.CommandError(message)
+        self.mix.music_paused = not self.mix.music_paused
+        self._start_output()
+        self._changed(self)
+        return text(
+            self.channel, "music_paused" if self.mix.music_paused else "music_resumed"
+        )
+
+    def skip(self) -> str:
+        if self.current is None:
+            message = text(self.channel, "no_skip")
+            raise commands.CommandError(message)
+        self.history.append(self.current)
+        self._advance()
+        return text(self.channel, "skipped")
+
+    def speak(self, text: str):
+        if not self.tts_enabled or len(self._speech_queue) >= 10:
+            return
+        self._speech_queue.append(text)
+        if self._speech_task is None:
+            self._speech_task = self._spawn(self._speak())
+
+    async def _speak(self):
+        try:
+            while self._speech_queue:
+                text = self._speech_queue.popleft()
+                try:
+                    mp3 = await synthesize(text)
+                    # Decode up to three seconds ahead without delaying the first word.
+                    pcm = self.mix.speech = PCMInput(capacity=150)
+                    self._start_output()
+                    await decode_pcm(pcm, self.ffmpeg, "pipe:0", mp3=mp3)
+                    await pcm.drain()
+                except _TTS_ERRORS as exc:
+                    _log.warning("Voice chat TTS failed (%s)", type(exc).__name__)
+                finally:
+                    if self._speech_task is asyncio.current_task():
+                        self.mix.speech = None
+        finally:
+            if self._speech_task is asyncio.current_task():
+                self._speech_task = None
+
+    def clear_speech(self):
+        self._speech_queue.clear()
+        if self._speech_task is not None:
+            self._speech_task.cancel()
+            self._speech_task = None
+        self.mix.speech = None
+
+    def set_tts(self, *, enabled: bool):
+        self.tts_enabled = enabled
+        if not enabled:
+            self.clear_speech()
+        self._changed(self)
+
+    async def close(self):
+        self.closed = True
+        self.voice.stop()
+        self.mix.music = None
+        self.clear_speech()
+        self.current = None
+        self.queue.clear()
+        self.history.clear()
+        self._changed(self)
+        tasks = tuple(self._tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)

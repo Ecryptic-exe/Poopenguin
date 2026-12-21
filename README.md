@@ -1,6 +1,19 @@
 # CHUNITHM Penguin v2
 
-以 A 的 Song／Chart 資料庫、登入、成績流程與多分頁資訊卡為基礎，整合 B 的使用者功能與 C 已完成的離線統計產圖。工作目錄為 `D:\WorkSpace\Codex_WorkSpace\LB_Penguin`。
+糞企鵝是支援中英文的 Discord 機器人，提供 CHUNITHM 歌曲與成績查詢、統計圖表、社群互動、YouTube 音訊播放與中文朗讀。
+
+## YouTube 音訊播放與中文朗讀
+
+先完成 [語音安裝與權限設定](docs/GITHUB_SETUP.md#語音環境)，再進入 Discord 語音頻道。
+
+1. 用 `/play` 貼 YouTube 影片連結，或輸入歌名從選單挑選。糞企鵝會自動加入通話，後續點歌會排入清單。只想開啟朗讀時可直接用 `/join`。
+2. 用 `/control` 開啟兩排按鈕。第二排最右邊顯示目前模式，按一下就會切換，依序為 **順序播放（預設）→ 單曲重複 → 隨機播放 → 順序播放**。也可用 `/playmode`、`!pmode` 或 `!loop`。
+3. 在同一個語音頻道的文字聊天打字，糞企鵝會一邊播歌一邊朗讀。朗讀預設開啟，文字會送至 Microsoft Edge TTS 合成。用 `/tts` 切換開關。
+4. 用 `/leave`、`/stop` 或 `/fuckoff` 退出並清空本次播放清單。
+
+面板和回覆沿用伺服器的中英文設定，朗讀預設使用台灣華語。詳見 [語音指令、別名與播放規則](docs/POOPENGUIN_FEATURES.md#語音播放與中文朗讀)。
+
+## 專案資訊
 
 目前可執行本機版本，**已用既有 `.env` Token 登入並保持 Gateway 連線**。2026-10-19 23:37 更新：已補上一般選歌的成績分佈資料取得流程，按可信 Chunirec ID 抓公開統計，使用 C 完整視圖與 24 小時快取。原三來源 Account、`/chart`／`/score` 八項選單及 Poopenguin 獨立資料夾保留。完整 **698 項測試通過**，另實測三張非範例譜面的真正資料／產圖／PNG 附件。新程序 **16532**、21 模組、Gateway、資料庫及 **834 筆社群資料**正常。14 個斜線入口、原 Compare、資料及 ID 關聯保留。[分佈功能與實測](docs/SCORE_DISTRIBUTION.md)。
 
@@ -15,7 +28,7 @@
 使用 Python 3.14 與 uv，於此目錄執行：
 
 ```powershell
-uv sync --no-dev --extra rating
+uv sync --locked --no-dev --extra rating --python 3.14
 uv run --no-sync python -X utf8 -m penguin check
 ```
 
@@ -25,7 +38,7 @@ uv run --no-sync python -X utf8 -m penguin check
 uv run --no-sync python -X utf8 -m penguin init
 ```
 
-複製 `bot.example.ini` 為 `bot.ini`（已有設定時保留原檔）。本次已將授權沿用的 Token 放到本目錄 `.env`，沒有覆寫來源檔。全新安裝可參照 `.env.example` 建立自己的 `.env`；基本啟動只需 `TOKEN`。然後執行：
+全新安裝請複製 `bot.example.ini` 為 `bot.ini`，並參照 `.env.example` 建立自己的 `.env`，填入 `TOKEN`。已有設定時保留原檔。使用以下指令啟動機器人。
 
 ```powershell
 uv run --no-sync python -X utf8 launcher.py --env-file .env
@@ -73,6 +86,8 @@ B50 會依原歌曲 ID 補齊公開曲繪快取，首次可能需等候下載；
 | `/tools` | Rating、定數、目標 Rating、容錯、餡蜜計算 |
 | `/compare [user] [kamaitachi]` | 原版 A：查看最近成績訊息對應的最佳成績；也保留回覆訊息的 `!compare` 與 **View your score** |
 | `/permissions` | 原管理者權限入口 |
+| `/join`、`/play`、`/control` | 加入語音頻道、播放 YouTube 音訊及開啟播放面板 |
+| `/playmode`、`/tts` | 切換播放模式與中文朗讀 |
 
 同步、登入／登出、分享、別名及視譜透過 Embed 操作，詳見 [操作路徑](docs/INTERACTION_PANELS.md)。歌曲卡只留關閉按鈕，選單保留視譜、分數、評價／社群評價、譜面詳情（原概覽）、成績分佈、容錯／失分、別名、找錯歌。其餘單曲入口暫時移除。一般選單及結果公開，憑證、匯入及確認刪除使用私人回應；已保存的分享設定仍受尊重。
 

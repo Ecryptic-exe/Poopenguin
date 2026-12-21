@@ -2,7 +2,7 @@
 
 ## 中文功能索引
 
-非 CHUNITHM 功能集中在 `chuni_penguin/cogs/poopenguin/`，資料仍沿用 `data/poopenguin/`。這輪整理資料夾與相容路徑，娛樂面板保持既有操作。
+既有的非 CHUNITHM 功能集中在 `chuni_penguin/cogs/poopenguin/`，資料沿用 `data/poopenguin/`。語音功能由獨立 cog 提供。
 
 | 功能 | 內容 | 啟用狀態 |
 |---|---|---|
@@ -11,6 +11,7 @@
 | 文字模板 | 瀏覽／搜尋、隨機套用與填空、伺服器管理員新增／刪除／開關／編輯共用模板 | 預設啟用 |
 | 關鍵字 | 瀏覽／搜尋、觸發詞與回應、獨立觸發機率、伺服器管理員管理共用關鍵字組 | 管理／瀏覽預設啟用；自動回應需訊息模組 |
 | 佩麗卡經文回覆 | 辨識中英文經文，回覆整節原文、章節與譯本 | 選配，可獨立啟用 |
+| 語音播放 | YouTube 選歌、播放面板、語音頻道文字聊天的中文朗讀 | 預設載入 [語音 cog](#語音播放與中文朗讀) |
 | 訊息處理 | 自動反應、自動封鎖規則、提及時 Help／本機 AI、關鍵字及重複訊息回聲 | 沿用選配設定 |
 | 投票禁言 | 時間設定、反應票數、門檻、限制管理員投票 | 沿用選配設定 |
 | 伺服器管理 | 頻道／身分組權限、自動反應／封鎖與語言設定 | 沿用選配設定 |
@@ -70,3 +71,39 @@ is in memory and is not written to those files.
 The shared bot help command remains the sole help implementation. Poopenguin
 does not register its own help or command-tree sync command; command registration
 continues through the shared application lifecycle.
+
+## 語音播放與中文朗讀
+
+`chuni_penguin.cogs.media_voice` 隨預設 cogs 載入。如果部署設定了 `[cogs] enabled` 白名單，將 `media_voice` 加入清單。以 `uv sync --locked` 安裝 Python 語音依賴，保留部署原有的 `--extra` 選項。執行環境的 PATH 需要 `ffmpeg` 與 `deno`。在 Linux 上也要提供 libopus。[discord.py 語音安裝](https://discordpy.readthedocs.io/en/stable/intro.html#installing) · [yt-dlp 的 Deno 設定](https://github.com/yt-dlp/yt-dlp/wiki/EJS#deno)
+
+重新啟動機器人後，由既有指令同步流程發佈 slash commands。機器人需要語音頻道的檢視、連線和說話權限，Discord Developer Portal 也要開啟 Message Content Intent，才能讀取語音頻道內的文字聊天。
+
+| Slash 指令 | 文字指令別名（以預設 `!` 前綴為例） | 功能 |
+|---|---|---|
+| `/join` | `!j` | 加入你所在的語音頻道 |
+| `/play query` | `!p` | 貼影片連結直接播放或排隊，輸入歌名則可從下拉選單選歌 |
+| `/control` | `!ctl` | 開啟上一首、暫停／播放、下一首、退出通話和選歌面板 |
+| `/playmode` | `!pmode`、`!loop` | 與面板第二排最右邊的按鈕相同，依序切換順序播放、單曲重複、隨機播放 |
+| `/previous`、`/pause`、`/next` | `!prev`、`!pp`、`!mnext` | 操作目前的播放進度 |
+| `/queue`、`/nowplaying` | `!q`、`!np` | 查看待播清單與目前歌曲 |
+| `/add link`、`/search query` | `!addsong`、`!ytsearch` | 貼上影片連結加歌或搜尋 YouTube |
+| `/tts [enabled]` | `!readchat` | 切換朗讀，或指定開啟／關閉 |
+| `/stop`、`/leave`、`/fuckoff` | `!st`、`!dc`、`!fo` | 退出通話並清空本次清單 |
+
+每個 slash 指令也可用相同名稱搭配伺服器的文字前綴。操作者需與糞企鵝在同一個語音頻道。若有啟用舊電台 cog，`/radiostop` 可直接停止舊電台或猜歌，`/stop` 也會在沒有同頻道的 YouTube 播放時交給原有的停止流程。
+
+### 播放模式
+
+每次新通話都從 **順序播放** 開始。切換模式會更新面板，不會中斷當前歌曲。不同伺服器各自管理播放模式與清單。
+
+| 按鈕顯示 | 播放規則 |
+|---|---|
+| ➡️ 順序播放 / In order | 按點歌順序播放，清單播完即停 |
+| 🔂 單曲重複 / Repeat one | 正常播完後從頭重播同一首。按下一首可以跳歌，播放失敗時也會跳過 |
+| 🔀 隨機播放 / Shuffle | 從待播清單隨機抽取下一首，每筆點歌只抽一次。切回順序播放時，剩餘歌曲保留原來順序 |
+
+### 介面與朗讀語言
+
+面板、指令回覆、搜尋選單、加歌表單與錯誤提示沿用伺服器語言。若有啟用管理模組，管理員可用 `!lang` 切換中英文。未設定時沿用 `bot.ini` 的 `[fun]` 語言設定。切換後可重新開啟 `/control`。
+
+中文朗讀預設使用台灣華語 `zh-TW-HsiaoChenNeural`，切換介面語言不會改變音色。糞企鵝只處理當前語音頻道內建的文字聊天，會把朗讀用的文字送到 Microsoft Edge TTS 合成。朗讀與音樂同時播放，暫停音樂也能繼續朗讀。[/tts 使用的語音服務](https://github.com/rany2/edge-tts)
