@@ -5,12 +5,15 @@ from struct import pack
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import aiohttp
 import davey
 import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from discord.gateway import DiscordVoiceWebSocket as WS
+from discord.voice_state import ConnectionFlowState
 
+from chuni_penguin.cogs.media_voice import transport
 from chuni_penguin.cogs.media_voice.transport import (
     MediaVoiceClient,
     VoiceEncryptionTimeout,
@@ -65,6 +68,78 @@ def voice():
         yield vc
     finally:
         vc._connection._socket_reader.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failure",
+    [
+        TimeoutError(),
+        ConnectionResetError(),
+        aiohttp.ClientConnectorDNSError(Mock(), OSError(11001, "DNS")),
+    ],
+)
+async def test_voice_websocket_retries_transient_failure_once(
+    voice, monkeypatch, failure
+):
+    monkeypatch.setattr(transport, "_WS_RETRY_DELAY", 0)
+    state = voice._connection
+    state.state = ConnectionFlowState.got_both_voice_updates
+    ws = Mock()
+    connect = AsyncMock(side_effect=[failure, ws])
+    monkeypatch.setattr(transport._MediaWebSocket, "from_connection_state", connect)
+    assert await state._connect_websocket(resume=False) is ws
+    assert connect.await_count == 2
+    assert connect.await_args_list[0] == connect.await_args_list[1]
+    assert state.state is ConnectionFlowState.websocket_connected
+
+
+@pytest.mark.asyncio
+async def test_voice_websocket_retry_limit_and_disconnect(voice, monkeypatch):
+    monkeypatch.setattr(transport, "_WS_RETRY_DELAY", 0)
+    state = voice._connection
+    state.state = ConnectionFlowState.got_both_voice_updates
+    connect = AsyncMock(side_effect=TimeoutError)
+    monkeypatch.setattr(transport._MediaWebSocket, "from_connection_state", connect)
+    with pytest.raises(TimeoutError):
+        await state._connect_websocket(resume=False)
+    assert connect.await_count == 2
+
+    async def leave_during_backoff(_delay):
+        state.state = ConnectionFlowState.disconnected
+
+    connect.reset_mock()
+    monkeypatch.setattr(transport.asyncio, "sleep", leave_during_backoff)
+    with pytest.raises(TimeoutError):
+        await state._connect_websocket(resume=False)
+    connect.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_voice_websocket_does_not_retry_cancellation(voice, monkeypatch):
+    state = voice._connection
+    state.state = ConnectionFlowState.got_both_voice_updates
+    connect = AsyncMock(side_effect=asyncio.CancelledError)
+    monkeypatch.setattr(transport._MediaWebSocket, "from_connection_state", connect)
+    with pytest.raises(asyncio.CancelledError):
+        await state._connect_websocket(resume=False)
+    connect.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_failed_join_skips_only_the_redundant_disconnect(voice, monkeypatch):
+    voice.channel.guild = SimpleNamespace(voice_client=voice)
+    disconnect = AsyncMock()
+    monkeypatch.setattr(voice._connection, "disconnect", disconnect)
+    monkeypatch.setattr(voice, "cleanup", Mock())
+    await voice.disconnect(force=True)
+    disconnect.assert_awaited_once_with(force=True, wait=True)
+    voice.channel.guild.voice_client = None
+    await voice.disconnect(force=True)
+    voice.channel.guild.voice_client = object()
+    await voice.disconnect(force=True)
+    disconnect.assert_awaited_once()
+    voice.cleanup.assert_called_once()
 
 
 @pytest.mark.asyncio

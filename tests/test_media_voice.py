@@ -4,14 +4,15 @@ from struct import pack, unpack_from
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import aiohttp
 import discord
 import pytest
 from discord.ext import commands
 from discord.ui.view import ViewStore
 
 from chuni_penguin.cogs import media_voice
+from chuni_penguin.cogs.media_voice import audio, youtube
 from chuni_penguin.cogs.media_voice import session as playback
-from chuni_penguin.cogs.media_voice import youtube
 from chuni_penguin.cogs.media_voice.audio import FRAME_BYTES, PCMInput, VoiceMix
 from chuni_penguin.cogs.media_voice.session import (
     PlaybackMode,
@@ -481,6 +482,32 @@ def test_search_terms_and_non_youtube_urls_are_distinguished():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("guild_id", "match"), [(42, "無法解析"), (43, "couldn't resolve")]
+)
+async def test_join_reports_dns_error_without_stale_session(
+    monkeypatch, languages, guild_id, match
+):
+    guild = SimpleNamespace(id=guild_id, me=object(), voice_client=None)
+    channel = Mock(spec=discord.VoiceChannel, id=9, guild=guild)
+    channel.permissions_for.return_value = discord.Permissions(
+        view_channel=True, connect=True, speak=True
+    )
+    channel.connect = AsyncMock(
+        side_effect=aiohttp.ClientConnectorDNSError(Mock(), OSError(11001, "DNS"))
+    )
+    member = Mock(
+        spec=discord.Member, guild=guild, voice=SimpleNamespace(channel=channel)
+    )
+    cog = media_voice.MediaVoice(Mock())
+    monkeypatch.setattr(media_voice.shutil, "which", lambda _: "ffmpeg")
+    with pytest.raises(commands.CommandError, match=match):
+        await cog._join_locked(member, cog.playback_target(member))
+    channel.connect.assert_awaited_once()
+    assert not cog.sessions and not cog._watchers
+
+
+@pytest.mark.asyncio
 async def test_play_autoconnects_queues_and_clears_on_leave(monkeypatch, languages):
     guild = SimpleNamespace(id=42, me=object(), voice_client=None)
     channel = Mock(spec=discord.VoiceChannel, id=9, guild=guild)
@@ -661,6 +688,117 @@ async def test_output_failure_does_not_drop_pending_requests(monkeypatch, langua
         assert not session.mix.music_paused
     finally:
         await session.close()
+
+
+@pytest.mark.asyncio
+async def test_speech_is_forwarded_before_synthesis_ends():
+    sent = asyncio.Event()
+    finish = asyncio.Event()
+
+    async def stream():
+        yield {"type": "WordBoundary"}
+        yield {"type": "audio", "data": b"first"}
+        await finish.wait()
+        yield {"type": "audio", "data": b"second"}
+
+    pipe = Mock(drain=AsyncMock())
+    chunks = []
+
+    def write(chunk):
+        chunks.append(chunk)
+        sent.set()
+
+    pipe.write.side_effect = write
+    task = asyncio.create_task(audio._write_mp3(pipe, SimpleNamespace(stream=stream)))
+    try:
+        await asyncio.wait_for(sent.wait(), 1)
+        assert chunks == [b"first"]
+        pipe.close.assert_not_called()
+    finally:
+        finish.set()
+        await asyncio.wait_for(task, 1)
+    assert chunks == [b"first", b"second"]
+    pipe.close.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_speech_prefetch_is_bounded_and_preserves_order(monkeypatch):
+    voice = Mock()
+    session = VoiceSession(voice, channel_for(42), "ffmpeg", Mock())
+    started = []
+    release = asyncio.Event()
+    decoded = {name: asyncio.Event() for name in ("first", "second", "third")}
+    monkeypatch.setattr(playback, "synthesize", lambda text, connector: text)
+
+    async def decode(pcm, _ffmpeg, _source, *, speech):
+        started.append(speech)
+        if speech == "first":
+            await release.wait()
+        for _ in range(5):
+            await pcm.put(speech.encode())
+        decoded[speech].set()
+
+    async def read_line(expected):
+        async with asyncio.timeout(1):
+            await decoded[expected.decode()].wait()
+            task = session._speech_queue[0].task
+            pcm = session.mix.speech
+            assert [pcm.read() for _ in range(5)] == [expected] * 5
+            assert pcm.read() is None
+            await task
+
+    monkeypatch.setattr(playback, "decode_pcm", decode)
+    try:
+        for name in ("first", "second", "third"):
+            session.speak(name)
+        await asyncio.wait_for(decoded["second"].wait(), 1)
+        assert started == ["first", "second"]
+        assert session.mix.speech is None
+        voice.play.assert_not_called()
+        release.set()
+        await read_line(b"first")
+        await read_line(b"second")
+        await read_line(b"third")
+        assert started == ["first", "second", "third"]
+        assert not session._speech_queue
+        voice.play.assert_called_once()
+    finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
+async def test_tts_failure_advances_and_disable_cancels_prefetch(monkeypatch):
+    session = VoiceSession(Mock(), channel_for(42), "ffmpeg", Mock())
+    session.mix.music = music = PCMInput()
+    cancelled = []
+    monkeypatch.setattr(playback, "synthesize", lambda text, connector: text)
+
+    async def decode(pcm, _ffmpeg, _source, *, speech):
+        if speech == "timeout":
+            raise TimeoutError
+        try:
+            for _ in range(5):
+                await pcm.put(b"speech")
+            await asyncio.Event().wait()
+        finally:
+            cancelled.append(speech)
+
+    monkeypatch.setattr(playback, "decode_pcm", decode)
+    try:
+        for name in ("timeout", "playing", "next", "waiting"):
+            session.speak(name)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert session.mix.speech.read() == b"speech"
+        connector = session._tts_connector
+        session.set_tts(enabled=False)
+        await asyncio.gather(*session._tasks, return_exceptions=True)
+        assert sorted(cancelled) == ["next", "playing"]
+        assert not session._speech_queue and session.mix.speech is None
+        assert session.mix.music is music
+    finally:
+        await session.close()
+    assert connector.closed
 
 
 @pytest.mark.asyncio

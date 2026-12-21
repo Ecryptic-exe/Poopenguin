@@ -10,6 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, override
 
+import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -168,15 +169,24 @@ class MediaVoice(
 
         try:
             voice = await channel.connect(
-                cls=MediaVoiceClient, timeout=15, self_deaf=True
+                cls=MediaVoiceClient, timeout=30, self_deaf=True
             )
         except VoiceEncryptionTimeout as exc:
             message = tr(member, "encryption_timeout")
             raise commands.CommandError(message) from exc
+        except aiohttp.ClientConnectorDNSError as exc:
+            _log.warning("Discord voice DNS lookup failed for channel %s", channel.id)
+            message = tr(member, "join_dns")
+            raise commands.CommandError(message) from exc
+        except TimeoutError as exc:
+            _log.warning(
+                "Discord voice connection timed out for channel %s", channel.id
+            )
+            message = tr(member, "join_timeout")
+            raise commands.CommandError(message) from exc
         except (
             discord.ClientException,
             discord.HTTPException,
-            TimeoutError,
             RuntimeError,
             OSError,
         ) as exc:

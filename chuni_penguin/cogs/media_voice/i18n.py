@@ -47,6 +47,14 @@ _MESSAGES = {
         "Discord voice encryption timed out. Try `/join` again.",
         "Discord 語音加密連線逾時，請重新執行 `/join`。",
     ),
+    "join_dns": (
+        "The bot couldn't resolve the Discord voice server. Check its DNS or VPN connection and try `/join` again.",
+        "機器人無法解析 Discord 語音伺服器的網址。請檢查機器人的 DNS 或 VPN 連線後再試一次 `/join`。",
+    ),
+    "join_timeout": (
+        "Joining Discord voice timed out. Check the bot's network and DNS, then try `/join` again.",
+        "加入 Discord 語音頻道逾時。請檢查機器人的網路和 DNS 後再試一次 `/join`。",
+    ),
     "connect_failed": (
         "Couldn't join. Check voice permissions, the channel limit, and the bot's voice dependencies.",
         "無法加入語音頻道。請確認語音權限、頻道人數及機器人的語音依賴。",

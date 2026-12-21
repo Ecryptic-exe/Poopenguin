@@ -8,12 +8,15 @@ import logging
 from struct import unpack_from
 from typing import Any, override
 
+import aiohttp
 import davey
 import discord
 from discord.gateway import DiscordVoiceWebSocket
 from discord.voice_state import ConnectionFlowState, VoiceConnectionState
 
 _log = logging.getLogger(__name__)
+_WS_TIMEOUT = 12
+_WS_RETRY_DELAY = 1
 
 
 class VoiceEncryptionTimeout(TimeoutError):
@@ -79,18 +82,51 @@ class _MediaConnection(VoiceConnectionState):
 
     @override
     async def _connect_websocket(self, resume: bool) -> DiscordVoiceWebSocket:
-        ws = await _MediaWebSocket.from_connection_state(
-            self,
-            resume=resume,
-            hook=self.hook,
-            seq_ack=self.ws.seq_ack if self.ws else -1,
-        )
-        self.state = ConnectionFlowState.websocket_connected
-        return ws
+        # Stay in the same voice session. Repeating channel.connect() would
+        # instead leave the channel and race the corresponding gateway event.
+        attempt = 1
+        while True:
+            try:
+                async with asyncio.timeout(_WS_TIMEOUT):
+                    ws = await _MediaWebSocket.from_connection_state(
+                        self,
+                        resume=resume,
+                        hook=self.hook,
+                        seq_ack=self.ws.seq_ack if self.ws else -1,
+                    )
+            except (
+                aiohttp.ClientConnectorDNSError,
+                ConnectionResetError,
+                TimeoutError,
+            ) as exc:
+                _log.warning(
+                    "Voice WebSocket attempt %d/2 failed for channel %s (%s)",
+                    attempt,
+                    self.voice_client.channel.id,
+                    type(exc).__name__,
+                )
+                if attempt == 2 or self.state is ConnectionFlowState.disconnected:
+                    raise
+                await asyncio.sleep(_WS_RETRY_DELAY)
+                if self.state is ConnectionFlowState.disconnected:
+                    raise
+                attempt += 1
+            else:
+                self.state = ConnectionFlowState.websocket_connected
+                return ws
 
     @override
     async def _handshake_websocket(self) -> None:
-        await super()._handshake_websocket()
+        try:
+            await super()._handshake_websocket()
+        except (TimeoutError, asyncio.CancelledError):
+            stage = "voice server ready"
+            if self.ip:
+                stage = "session description"
+            elif self.endpoint_ip:
+                stage = "UDP discovery"
+            _log.warning("Voice handshake interrupted while waiting for %s", stage)
+            raise
         # Session Description establishes UDP before the first DAVE key arrives.
         # The normal websocket poller starts only after this handshake returns.
         try:
@@ -102,6 +138,18 @@ class _MediaConnection(VoiceConnectionState):
 
 
 class MediaVoiceClient(discord.VoiceClient):
+    @override
+    async def disconnect(self, *, force: bool = False) -> None:
+        # discord.py may already have cleaned up a timed-out handshake before
+        # VoiceChannel.connect calls disconnect again. There is no second
+        # leave event to wait for, and a newer client may own the channel.
+        if (
+            self._connection.state is ConnectionFlowState.disconnected
+            and self.guild.voice_client is not self
+        ):
+            return
+        await super().disconnect(force=force)
+
     @override
     def create_connection_state(self) -> VoiceConnectionState:
         # Keep the compatibility layer local to the affected library versions.

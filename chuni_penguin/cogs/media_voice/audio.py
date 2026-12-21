@@ -8,6 +8,7 @@ from contextlib import aclosing, suppress
 from queue import Empty, SimpleQueue
 from typing import override
 
+import aiohttp
 import audioop
 import discord
 import edge_tts
@@ -113,24 +114,24 @@ class VoiceMix(discord.AudioSource):
         return audioop.add(music_pcm, audioop.mul(speech_frame, 2, 0.65), 2)
 
 
-async def synthesize(text: str) -> bytes:
-    audio = bytearray()
-    async with (
-        asyncio.timeout(20),
-        aclosing(edge_tts.Communicate(text, TTS_VOICE).stream()) as stream,
-    ):
-        async for chunk in stream:
-            if chunk["type"] == "audio":
-                audio.extend(chunk["data"])
-    return bytes(audio)
+def synthesize(text: str, connector: aiohttp.BaseConnector) -> edge_tts.Communicate:
+    return edge_tts.Communicate(
+        text, TTS_VOICE, connector=connector, connect_timeout=5, receive_timeout=8
+    )
 
 
-async def _write_mp3(pipe: asyncio.StreamWriter, audio: bytes):
+async def _write_mp3(pipe: asyncio.StreamWriter, speech: edge_tts.Communicate):
     try:
-        pipe.write(audio)
-        await pipe.drain()
-    except (BrokenPipeError, ConnectionResetError):
-        pass
+        # Limit time to first audio, not total speech duration. A full PCM
+        # buffer may legitimately hold the writer while a previous line plays.
+        async with asyncio.timeout(8) as startup, aclosing(speech.stream()) as stream:
+            async for chunk in stream:
+                if chunk["type"] != "audio" or not chunk["data"]:
+                    continue
+                if startup.when() is not None:
+                    startup.reschedule(None)
+                pipe.write(chunk["data"])
+                await pipe.drain()
     finally:
         pipe.close()
 
@@ -141,9 +142,12 @@ async def decode_pcm(
     source: str,
     *,
     input_options: tuple[str, ...] = (),
-    mp3: bytes | None = None,
+    speech: edge_tts.Communicate | None = None,
     read_timeout: float = 30,
 ):
+    if speech is not None:
+        # Edge always returns MP3. Avoid probing seconds of a live pipe.
+        input_options = ("-f", "mp3", "-probesize", "32", "-analyzeduration", "1")
     process = await asyncio.create_subprocess_exec(
         ffmpeg,
         "-nostdin",
@@ -164,7 +168,7 @@ async def decode_pcm(
         "s16le",
         "pipe:1",
         stdin=asyncio.subprocess.PIPE
-        if mp3 is not None
+        if speech is not None
         else asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
@@ -172,8 +176,8 @@ async def decode_pcm(
     )
     assert process.stdout is not None
     writer = (
-        asyncio.create_task(_write_mp3(process.stdin, mp3))
-        if process.stdin is not None and mp3 is not None
+        asyncio.create_task(_write_mp3(process.stdin, speech))
+        if process.stdin is not None and speech is not None
         else None
     )
     produced_audio = False
@@ -190,15 +194,16 @@ async def decode_pcm(
                 break
             await target.put(frame)
             produced_audio = True
+        if writer is not None:
+            await writer
         if await process.wait() != 0 or not produced_audio:
             message = "FFmpeg 無法解碼音訊。"
             raise OSError(message)
     finally:
-        if writer is not None:
-            writer.cancel()
-            with suppress(asyncio.CancelledError):
-                await writer
         if process.returncode is None:
             with suppress(ProcessLookupError):
                 process.kill()
+        if writer is not None:
+            writer.cancel()
+            await asyncio.gather(writer, return_exceptions=True)
         await process.communicate()

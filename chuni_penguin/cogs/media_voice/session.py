@@ -43,6 +43,14 @@ class QueueEntry:
     notify: discord.abc.Messageable | None
 
 
+@dataclass(eq=False, slots=True)
+class _Speech:
+    text: str
+    queued_at: float
+    task: asyncio.Task[None] | None = None
+    ready: PCMInput | None = None
+
+
 class VoiceSession:
     def __init__(
         self,
@@ -62,9 +70,9 @@ class VoiceSession:
         self.tts_enabled = True
         self.mode = PlaybackMode.OFF
         self.mix = VoiceMix()
-        self._speech_queue: deque[str] = deque()
+        self._speech_queue: deque[_Speech] = deque()
+        self._tts_connector: aiohttp.TCPConnector | None = None
         self._music_task: asyncio.Task[None] | None = None
-        self._speech_task: asyncio.Task[None] | None = None
         self._tasks: set[asyncio.Task[None]] = set()
         self._loop = asyncio.get_running_loop()
         self._output_running = False
@@ -319,37 +327,70 @@ class VoiceSession:
         return text(self.channel, "skipped")
 
     def speak(self, text: str):
-        if not self.tts_enabled or len(self._speech_queue) >= 10:
+        if (
+            self.closed
+            or self.reconnecting
+            or not self.tts_enabled
+            or len(self._speech_queue) >= 11
+        ):
             return
-        self._speech_queue.append(text)
-        if self._speech_task is None:
-            self._speech_task = self._spawn(self._speak())
+        self._speech_queue.append(_Speech(text, self._loop.time()))
+        self._pump_speech()
 
-    async def _speak(self):
+    def _pump_speech(self):
+        # Only the head may reach the mixer. Prepare at most one more line.
+        for index in range(min(2, len(self._speech_queue))):
+            line = self._speech_queue[index]
+            if line.task is None:
+                line.task = self._spawn(self._speak(line))
+        if not self._speech_queue or self.mix.speech is not None:
+            return
+        head = self._speech_queue[0]
+        if head.ready is not None:
+            self.mix.speech = head.ready
+            self._start_output()
+
+    async def _speak(self, line: _Speech):
+        started = self._loop.time()
+
+        def ready(pcm: PCMInput):
+            if line not in self._speech_queue:
+                return
+            line.ready = pcm
+            elapsed = self._loop.time() - started
+            if elapsed >= 2:
+                _log.info(
+                    "Voice chat TTS slow: %.2fs to first decoded audio, %.2fs queued",
+                    elapsed,
+                    started - line.queued_at,
+                )
+            self._pump_speech()
+
         try:
-            while self._speech_queue:
-                text = self._speech_queue.popleft()
-                try:
-                    mp3 = await synthesize(text)
-                    # Decode up to three seconds ahead without delaying the first word.
-                    pcm = self.mix.speech = PCMInput(capacity=150)
-                    self._start_output()
-                    await decode_pcm(pcm, self.ffmpeg, "pipe:0", mp3=mp3)
-                    await pcm.drain()
-                except _TTS_ERRORS as exc:
-                    _log.warning("Voice chat TTS failed (%s)", type(exc).__name__)
-                finally:
-                    if self._speech_task is asyncio.current_task():
-                        self.mix.speech = None
+            if self._tts_connector is None:
+                self._tts_connector = aiohttp.TCPConnector(limit=2, ttl_dns_cache=300)
+            speech = synthesize(line.text, self._tts_connector)
+            pcm = PCMInput(capacity=150, prebuffer=5, on_ready=ready)
+            await decode_pcm(pcm, self.ffmpeg, "pipe:0", speech=speech)
+            await pcm.drain()
+        except _TTS_ERRORS as exc:
+            _log.warning(
+                "Voice chat TTS failed after %.2fs (%s)",
+                self._loop.time() - started,
+                type(exc).__name__,
+            )
         finally:
-            if self._speech_task is asyncio.current_task():
-                self._speech_task = None
+            if line in self._speech_queue:
+                self._speech_queue.remove(line)
+                if self.mix.speech is line.ready:
+                    self.mix.speech = None
+                self._pump_speech()
 
     def clear_speech(self):
+        for line in self._speech_queue:
+            if line.task is not None:
+                line.task.cancel()
         self._speech_queue.clear()
-        if self._speech_task is not None:
-            self._speech_task.cancel()
-            self._speech_task = None
         self.mix.speech = None
 
     def set_tts(self, *, enabled: bool):
@@ -371,3 +412,6 @@ class VoiceSession:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        if self._tts_connector is not None:
+            await self._tts_connector.close()
+            self._tts_connector = None
