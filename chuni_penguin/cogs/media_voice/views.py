@@ -33,11 +33,15 @@ def now_playing(session: VoiceSession, language: str | None = None) -> str:
     if session.closed:
         return tr(language, "left")
     if session.current is None:
-        return tr(language, "nothing_playing")
+        return tr(
+            language, "reconnecting" if session.reconnecting else "nothing_playing"
+        )
 
     track = session.current.track
     status = "playing" if session.mix.music is not None else "loading"
-    if session.mix.music_paused:
+    if session.reconnecting:
+        status = "reconnecting"
+    elif session.mix.music_paused:
         status = "paused"
     position = _duration(session.elapsed)
     if track.duration is not None:
@@ -55,9 +59,11 @@ def queue_embed(session: VoiceSession) -> discord.Embed:
             title = title[:width].rstrip("\\") + "…"
         lines.append(f"{index}. {title}")
     language = get_chunithm_language(session.channel)
+    pending = tr(language, "pending", count=len(session.queue))
+    listing = "\n".join(lines) or tr(language, "empty")
     return discord.Embed(
         title=tr(language, "queue"),
-        description="\n".join(lines) or tr(language, "empty"),
+        description=f"{now_playing(session, language)}\n\n**{pending}**\n{listing}",
     ).set_footer(text=tr(language, session.mode))
 
 
@@ -347,7 +353,7 @@ class SearchResults(VoiceView):
         try:
             await interaction.response.defer()
             confirmation = await self.cog.add_video(
-                member, interaction.channel, self.target, track.video_id
+                member, interaction.channel, self.target, track
             )
             self.stop()
             await interaction.edit_original_response(

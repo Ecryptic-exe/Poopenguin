@@ -67,7 +67,13 @@ _MESSAGES = {
         "目前沒有可停止的語音播放。",
     ),
     "started": ("Playing “{title}”.", "開始播放〈{title}〉。"),
-    "queued": ("Added “{title}” to the queue.", "已加入播放清單〈{title}〉。"),
+    "starting": ("Loading “{title}”.", "正在載入〈{title}〉。"),
+    "queued": (
+        "Added “{title}” to the queue. Pending: {count}.",
+        "已加入播放清單〈{title}〉，目前待播 {count} 首。",
+    ),
+    "pending": ("Up next ({count})", "待播歌曲（{count} 首）"),
+    "reconnecting": ("Reconnecting to voice…", "語音正在重新連線…"),
     "bad_query": (
         "Enter a video link or search term between 1 and 500 characters.",
         "請輸入 1 到 500 個字元的影片連結或搜尋關鍵字。",

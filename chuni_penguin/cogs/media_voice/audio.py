@@ -23,16 +23,22 @@ class PCMInput:
         *,
         capacity: int = 25,
         prebuffer: int = 1,
+        refill: int | None = None,
         on_ready: Callable[[PCMInput], None] | None = None,
+        on_underrun: Callable[[int], None] | None = None,
     ):
-        if not 1 <= prebuffer <= capacity:
+        if refill is None:
+            refill = prebuffer
+        if not 1 <= prebuffer <= refill <= capacity:
             message = "Invalid PCM buffer size"
             raise ValueError(message)
         self._loop = asyncio.get_running_loop()
         self._frames: SimpleQueue[bytes | None] = SimpleQueue()
         self._space = asyncio.Semaphore(capacity)
         self._prebuffer = prebuffer
+        self._refill = refill
         self._on_ready = on_ready
+        self._on_underrun = on_underrun
         self._buffering = True
         self._finished = False
         self._drained = asyncio.Event()
@@ -66,6 +72,9 @@ class PCMInput:
             frame = self._frames.get_nowait()
         except Empty:
             self._buffering = True
+            self._prebuffer = self._refill
+            if self._on_underrun is not None:
+                self._loop.call_soon_threadsafe(self._on_underrun, self.frames_played)
             return None
         if frame is None:
             self._loop.call_soon_threadsafe(self._drained.set)
@@ -133,6 +142,7 @@ async def decode_pcm(
     *,
     input_options: tuple[str, ...] = (),
     mp3: bytes | None = None,
+    read_timeout: float = 30,
 ):
     process = await asyncio.create_subprocess_exec(
         ffmpeg,
@@ -170,7 +180,8 @@ async def decode_pcm(
     try:
         while True:
             try:
-                async with asyncio.timeout(30):
+                # Time only FFmpeg reads, never a paused or full PCM queue.
+                async with asyncio.timeout(read_timeout if produced_audio else 30):
                     frame = await process.stdout.readexactly(FRAME_BYTES)
             except asyncio.IncompleteReadError as exc:
                 if exc.partial:

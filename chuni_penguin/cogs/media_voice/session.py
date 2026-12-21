@@ -55,6 +55,7 @@ class VoiceSession:
         self.channel = channel
         self.ffmpeg = ffmpeg
         self.closed = False
+        self.reconnecting = False
         self.current: QueueEntry | None = None
         self.queue: deque[QueueEntry] = deque()
         self.history: deque[QueueEntry] = deque(maxlen=50)
@@ -88,8 +89,41 @@ class VoiceSession:
     def _start_output(self):
         if self._output_running or not self.mix.active or self.closed:
             return
+        if not self.voice.is_connected():
+            self.connection_lost()
+            return
         self.voice.play(self.mix, after=self._after_output)
         self._output_running = True
+
+    def connection_lost(self):
+        if self.closed or self.reconnecting:
+            return
+        self.reconnecting = True
+        self.clear_speech()
+        _log.warning(
+            "Waiting for Discord voice to recover, %d tracks pending", len(self.queue)
+        )
+        self._changed(self)
+
+    def resume_connection(self):
+        if self.closed or not self.reconnecting or not self.voice.is_connected():
+            return
+        self.reconnecting = False
+        try:
+            self._start_output()
+        except _PLAYBACK_ERRORS as exc:
+            self._pause_on_error(exc)
+        else:
+            _log.info("Discord voice recovered, %d tracks pending", len(self.queue))
+            self._changed(self)
+
+    def _pause_on_error(self, error: Exception):
+        _log.warning("Discord audio output stopped", exc_info=error)
+        self.voice.stop()
+        self.clear_speech()
+        # Avoid an immediate retry loop on persistent encoder errors.
+        self.mix.music_paused = self.current is not None
+        self._changed(self)
 
     def _after_output(self, error: Exception | None):
         with suppress(RuntimeError):  # The bot's event loop may have shut down.
@@ -99,7 +133,10 @@ class VoiceSession:
         self._output_running = False
         if self.closed:
             return
-        if error is None and self.voice.is_connected():
+        if not self.voice.is_connected():
+            self.connection_lost()
+            return
+        if error is None:
             # An input can arrive just after the audio thread ran out of work.
             try:
                 self._start_output()
@@ -107,12 +144,7 @@ class VoiceSession:
                 error = exc
             else:
                 return
-        if error is not None:
-            _log.warning("Discord audio output stopped", exc_info=error)
-        self.voice.stop()
-        self.clear_speech()
-        self.queue.clear()
-        self._start_track(None)
+        self._pause_on_error(error)
 
     def add(self, entry: QueueEntry, stream: Stream | None = None) -> bool:
         if self.current is None:
@@ -155,7 +187,13 @@ class VoiceSession:
 
     async def _decode_stream(self, stream: Stream, pcm: PCMInput):
         options = await stream.playback_options(self.ffmpeg, pcm.frames_written)
-        await decode_pcm(pcm, self.ffmpeg, stream.url, input_options=options)
+        await decode_pcm(
+            pcm,
+            self.ffmpeg,
+            stream.url,
+            input_options=options,
+            read_timeout=10 if not stream.live else 30,
+        )
         duration = stream.track.duration
         if (
             not stream.live
@@ -167,9 +205,24 @@ class VoiceSession:
             raise OSError(message)
 
     async def _stream_music(self, track: Track, stream: Stream | None) -> Stream:
-        # Keep up to 12 seconds (~2.2 MiB) ahead, starting after two seconds
-        # of decoded music. TTS has its own low-latency buffer.
-        pcm = PCMInput(capacity=600, prebuffer=100, on_ready=self._music_ready)
+        # Leave room for a stalled decoder (10s), backoff and a fresh URL
+        # lookup (up to 35s). 60s of PCM costs ~11 MiB per long recording.
+        long_recording = (track.duration or 0) >= 300 and not (stream and stream.live)
+
+        def underrun(frame: int):
+            _log.warning(
+                "YouTube %s buffer empty at %.2fs, waiting for audio",
+                track.video_id,
+                frame / 50,
+            )
+
+        pcm = PCMInput(
+            capacity=(60 if long_recording else 12) * 50,
+            prebuffer=2 * 50,
+            refill=(6 if long_recording else 2) * 50,
+            on_ready=self._music_ready,
+            on_underrun=underrun,
+        )
         retries = 0
         while True:
             # One FIFO spans retries. Seek past queued frames too, otherwise

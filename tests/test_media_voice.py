@@ -197,6 +197,31 @@ async def test_prebuffer_refills_without_repeating_or_delaying_speech():
 
 
 @pytest.mark.asyncio
+async def test_underrun_reports_once_and_waits_for_larger_refill():
+    underrun = Mock()
+    pcm = PCMInput(capacity=6, prebuffer=2, refill=4, on_underrun=underrun)
+    await pcm.put(b"a")
+    assert pcm.read() is None
+    await pcm.put(b"b")
+    assert [pcm.read(), pcm.read()] == [b"a", b"b"]
+    assert pcm.read() is None
+    for frame in (b"c", b"d", b"e"):
+        await pcm.put(frame)
+        assert pcm.read() is None
+    await asyncio.sleep(0)
+    underrun.assert_called_once_with(2)
+    await pcm.put(b"f")
+    assert [pcm.read() for _ in range(4)] == [b"c", b"d", b"e", b"f"]
+    assert pcm.read() is None
+    await pcm.put(b"g")
+    drain = asyncio.create_task(pcm.drain())
+    await asyncio.sleep(0)
+    assert pcm.read() == b"g"
+    assert pcm.read() is None
+    await asyncio.wait_for(drain, 1)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("failure", [None, TimeoutError, OSError])
 async def test_resume_after_truncation_preserves_queued_audio(monkeypatch, failure):
     track = Track("abcdefghijk", "long", 10, "channel")
@@ -208,7 +233,8 @@ async def test_resume_after_truncation_preserves_queued_audio(monkeypatch, failu
     session = VoiceSession(voice, Mock(), "ffmpeg", Mock())
     buffered = asyncio.Event()
 
-    async def decode(pcm, ffmpeg, url, *, input_options):
+    async def decode(pcm, ffmpeg, url, *, input_options, read_timeout):
+        assert read_timeout == 10
         if url == first.url:
             for index in range(251):
                 await pcm.put(pack("<H", index))
@@ -235,6 +261,65 @@ async def test_resume_after_truncation_preserves_queued_audio(monkeypatch, failu
         await asyncio.wait_for(session._music_task, 1)
         assert list(session.history) == [entry]
         assert session.current is None
+    finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
+async def test_long_recording_survives_stall_at_minute_17(monkeypatch):
+    # Accelerated 20 ms ticks. Hold the decoder for 40 seconds of playback
+    # while a replacement URL is resolved. Never send audio to Discord.
+    track = Track("abcdefghijk", "long", 1200, "channel")
+    first = Stream(track, "https://example.test/old", "", direct=False)
+    second = Stream(track, "https://example.test/new", "", direct=False)
+    session = VoiceSession(Mock(), channel_for(42), "ffmpeg", Mock())
+    interrupted = asyncio.Event()
+    refresh = asyncio.Event()
+    stop = 17 * 60 * 50
+    total = track.duration * 50
+
+    async def resolve(video_id):
+        interrupted.set()
+        await refresh.wait()
+        return second
+
+    async def decode(pcm, ffmpeg, url, *, input_options, **kwargs):
+        if url == first.url:
+            for i in range(stop):
+                await pcm.put(pack("<I", i))
+            raise TimeoutError
+        assert input_options[-2:] == ("-ss", "1020.000")
+        for i in range(stop, total):
+            await pcm.put(pack("<I", i))
+
+    monkeypatch.setattr(playback, "resolve_stream", resolve)
+    monkeypatch.setattr(playback, "decode_pcm", decode)
+    tick = asyncio.sleep
+    monkeypatch.setattr(playback.asyncio, "sleep", AsyncMock())
+    try:
+        session.add(QueueEntry(track, None), first)
+        await tick(0)
+        pcm = session.mix.music
+        expected = 0
+        while not interrupted.is_set():
+            for _ in range(50):
+                assert pcm.read() == pack("<I", expected)
+                expected += 1
+            await tick(0)
+            await tick(0)
+        for _ in range(40 * 50):
+            assert pcm.read() == pack("<I", expected)
+            expected += 1
+        refresh.set()
+        while expected < total:
+            await tick(0)
+            await tick(0)
+            for _ in range(min(50, total - expected)):
+                assert pcm.read() == pack("<I", expected)
+                expected += 1
+        assert pcm.read() is None
+        await asyncio.wait_for(session._music_task, 1)
+        session.voice.play.assert_called_once()
     finally:
         await session.close()
 
@@ -440,6 +525,142 @@ async def test_play_autoconnects_queues_and_clears_on_leave(monkeypatch, languag
     voice.disconnect.assert_awaited_once_with(force=True)
     assert session.closed and not session.queue and not session._tasks
     assert guild.id not in cog.sessions
+    assert guild.id not in cog._watchers
+
+
+@pytest.mark.asyncio
+async def test_two_search_picks_queue_before_youtube_is_ready(monkeypatch, languages):
+    guild = SimpleNamespace(id=42)
+    channel = Mock(spec=discord.VoiceChannel, id=9, guild=guild)
+    voice = Mock(spec=discord.VoiceClient, channel=channel)
+    voice.is_connected.return_value = True
+    guild.voice_client = voice
+    member = Mock(
+        spec=discord.Member, guild=guild, id=19, voice=SimpleNamespace(channel=channel)
+    )
+    cog = media_voice.MediaVoice(Mock())
+    monkeypatch.setattr(cog, "component_member", Mock(return_value=member))
+    session = VoiceSession(voice, channel, "ffmpeg", Mock())
+    cog.sessions[guild.id] = session
+    first = Track("abcdefghijk", "first", 600, "channel")
+    second = Track("ABCDEFGHIJK", "second", 120, "channel")
+    lookup = AsyncMock(side_effect=AssertionError("premature audio lookup"))
+    monkeypatch.setattr(media_voice, "resolve_stream", lookup)
+    requested = []
+
+    async def resolve(video_id):
+        requested.append(video_id)
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(playback, "resolve_stream", resolve)
+    target = cog.playback_target(member)
+    try:
+        for track in (first, second):
+            results = SearchResults(cog, target, [track], 19, "play")
+            results.select._values = ["0"]
+            interaction = SimpleNamespace(
+                response=SimpleNamespace(defer=AsyncMock()),
+                edit_original_response=AsyncMock(),
+                channel=channel,
+            )
+            await results.select.callback(interaction)
+            assert (
+                track.title
+                in interaction.edit_original_response.await_args.kwargs["content"]
+            )
+            assert results.is_finished()
+        await asyncio.sleep(0)
+        assert requested == [first.video_id]
+        assert session.current.track == first
+        assert [entry.track for entry in session.queue] == [second]
+        queue = queue_embed(session)
+        assert first.title in queue.description and second.title in queue.description
+        session.skip()
+        await asyncio.sleep(0)
+        assert requested == [first.video_id, second.video_id]
+    finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
+async def test_disconnected_output_preserves_music_and_queue(monkeypatch, languages):
+    voice = Mock(spec=discord.VoiceClient)
+    channel = channel_for(42)
+    channel.guild.voice_client = voice
+    cog = media_voice.MediaVoice(Mock())
+    cog.bot.user.id = 123
+    session = VoiceSession(voice, channel, "ffmpeg", Mock())
+    cog.sessions[42] = session
+    monkeypatch.setattr(session, "_play", lambda *_: asyncio.Event().wait())
+    first, second = (QueueEntry(Track(name, name, 100, ""), None) for name in "ab")
+    try:
+        session.add(first)
+        session.add(second)
+        pcm = session.mix.music = PCMInput()
+        pcm.frames_played = 850
+        voice.is_connected.return_value = False
+        session._output_finished(OSError("lost connection"))
+        assert session.current is first and list(session.queue) == [second]
+        await cog.on_voice_state_update(
+            SimpleNamespace(id=123, guild=channel.guild),
+            SimpleNamespace(channel=channel),
+            SimpleNamespace(channel=None),
+        )
+        assert not session.closed and session.elapsed == 17
+        assert session.mix.music is pcm
+        assert "重新連線" in queue_embed(session).description
+        voice.play.assert_not_called()
+        voice.disconnect.assert_not_awaited()
+        ticks = 0
+
+        async def tick(_seconds):
+            nonlocal ticks
+            ticks += 1
+            if ticks == 1:
+                voice.play.assert_not_called()
+            elif ticks == 2:
+                voice.is_connected.return_value = True
+            elif ticks == 3:
+                voice.play.assert_called_once()
+                assert session.mix.music is pcm and session.elapsed == 17
+                assert list(session.queue) == [second]
+                assert not session.reconnecting
+            else:
+                assert ticks == 4
+                # The voice client was removed, e.g. a moderator disconnected it.
+                channel.guild.voice_client = None
+
+        monkeypatch.setattr(media_voice.asyncio, "sleep", tick)
+        await cog._watch_voice(session)
+        assert ticks == 4 and session.closed and not cog.sessions
+        voice.play.assert_called_once()
+        voice.disconnect.assert_not_awaited()
+    finally:
+        await cog.cog_unload()
+
+
+@pytest.mark.asyncio
+async def test_output_failure_does_not_drop_pending_requests(monkeypatch, languages):
+    voice = Mock(spec=discord.VoiceClient)
+    voice.is_connected.return_value = True
+    session = VoiceSession(voice, channel_for(42), "ffmpeg", Mock())
+    monkeypatch.setattr(session, "_play", lambda *_: asyncio.Event().wait())
+    first, second = (QueueEntry(Track(name, name, 100, ""), None) for name in "ab")
+    try:
+        session.add(first)
+        session.add(second)
+        session.mix.music = PCMInput()
+        session._output_finished(OSError("sender failed"))
+        assert session.current is first and list(session.queue) == [second]
+        assert session.mix.music_paused
+        session.connection_lost()
+        session.resume_connection()
+        voice.play.assert_not_called()
+        session.toggle_pause()
+        voice.play.assert_called_once()
+        assert not session.mix.music_paused
+    finally:
+        await session.close()
 
 
 @pytest.mark.asyncio

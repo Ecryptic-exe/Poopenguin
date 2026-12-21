@@ -20,7 +20,7 @@ from .i18n import text as tr
 from .session import QueueEntry, VoiceSession
 from .transport import MediaVoiceClient, VoiceEncryptionTimeout
 from .views import NO_MENTIONS, ControlView, SearchResults, now_playing, queue_embed
-from .youtube import resolve_stream, search_youtube, video_id_from_link
+from .youtube import Track, resolve_stream, search_youtube, video_id_from_link
 
 if TYPE_CHECKING:
     from chuni_penguin.bot import ChuniBot
@@ -41,6 +41,7 @@ class MediaVoice(
     def __init__(self, bot: ChuniBot):
         self.bot = bot
         self.sessions: dict[int, VoiceSession] = {}
+        self._watchers: dict[int, asyncio.Task[None]] = {}
         self._locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._panels: defaultdict[VoiceSession, set[ControlView]] = defaultdict(set)
         self._unloading = False
@@ -139,6 +140,9 @@ class MediaVoice(
     ) -> VoiceSession:
         session = self._check_target(member, target)
         if session is not None:
+            if not session.voice.is_connected():
+                message = tr(member, "reconnecting")
+                raise commands.CommandError(message)
             return session
         if member.guild.voice_client is not None:
             message = tr(member, "busy")
@@ -195,13 +199,55 @@ class MediaVoice(
             await self._close_session(session)
             message = tr(member, "changed")
             raise commands.CommandError(message)
+        self._watchers[member.guild.id] = asyncio.create_task(
+            self._watch_voice(session)
+        )
         return session
 
-    async def _close_session(self, session: VoiceSession):
-        self.sessions.pop(session.channel.guild.id, None)
+    async def _watch_voice(self, session: VoiceSession):
+        # discord.py may reconnect without sending another channel change.
+        # Wait for its existing client only. Never rejoin after a kick.
+        guild = session.channel.guild
+        loop = asyncio.get_running_loop()
+        deadline = None
+        while not session.closed:
+            await asyncio.sleep(1)
+            if guild.voice_client is session.voice:
+                if session.voice.is_connected():
+                    deadline = None
+                    if session.reconnecting:
+                        session.resume_connection()
+                    continue
+                session.connection_lost()
+                if deadline is None:
+                    deadline = loop.time() + 60
+                if loop.time() < deadline:
+                    continue
+            async with self._locks[guild.id]:
+                if self.sessions.get(guild.id) is not session:
+                    return
+                if guild.voice_client is session.voice and session.voice.is_connected():
+                    continue
+                _log.warning(
+                    "Voice connection ended, closing session with %d pending tracks",
+                    len(session.queue),
+                )
+                await self._close_session(
+                    session, disconnect=guild.voice_client is session.voice
+                )
+                return
+
+    async def _close_session(self, session: VoiceSession, *, disconnect: bool = True):
+        guild_id = session.channel.guild.id
+        self.sessions.pop(guild_id, None)
+        watcher = self._watchers.pop(guild_id, None)
+        if watcher is not None and watcher is not asyncio.current_task():
+            watcher.cancel()
+            await asyncio.gather(watcher, return_exceptions=True)
         await session.close()
-        with suppress(discord.HTTPException):
-            await session.voice.disconnect(force=True)
+        if disconnect:
+            with suppress(discord.HTTPException):
+                await session.voice.disconnect(force=True)
 
     async def leave_session(
         self, member: discord.Member, *, expected: VoiceSession | None = None
@@ -214,16 +260,34 @@ class MediaVoice(
         member: discord.Member,
         origin: discord.abc.Messageable | None,
         target: PlaybackTarget,
-        video_id: str,
+        video: str | Track,
     ) -> str:
         self._check_target(member, target)
-        stream = await resolve_stream(video_id, guild_id=member.guild.id)
+        # A search result already has the metadata we need to queue it.
+        # Resolve the short-lived stream only when its turn comes.
+        if isinstance(video, Track):
+            track, stream = video, None
+        else:
+            stream = await resolve_stream(video, guild_id=member.guild.id)
+            track = stream.track
         async with self._locks[member.guild.id]:
             joined = member.guild.id not in self.sessions
             session = await self._join_locked(member, target)
-            started = session.add(QueueEntry(stream.track, origin), stream)
-        title = discord.utils.escape_markdown(stream.track.title[:150])
-        status = tr(member, "started" if started else "queued", title=title)
+            started = session.add(QueueEntry(track, origin), stream)
+            count = len(session.queue)
+        _log.info(
+            "YouTube %s %s, %d pending",
+            track.video_id,
+            "starting" if started else "queued",
+            count,
+        )
+        title = discord.utils.escape_markdown(track.title[:150])
+        if started:
+            status = tr(
+                member, "starting" if stream is None else "started", title=title
+            )
+        else:
+            status = tr(member, "queued", title=title, count=count)
         if joined:
             status += "\n" + tr(member, "notice")
         return status
@@ -482,8 +546,11 @@ class MediaVoice(
                 session.clear_speech()
                 session.channel = after.channel
                 self._refresh_panels(session)
+            elif member.guild.voice_client is session.voice:
+                # A transient channel=None is also emitted during reconnect.
+                session.connection_lost()
             else:
-                await self._close_session(session)
+                await self._close_session(session, disconnect=False)
 
 
 async def setup(bot: ChuniBot):
