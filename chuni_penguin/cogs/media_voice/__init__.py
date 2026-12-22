@@ -18,10 +18,17 @@ from discord.ext import commands
 from chuni_penguin.context import PenguinContext, PenguinGuildContext
 
 from .i18n import text as tr
-from .session import QueueEntry, VoiceSession
+from .session import MAX_PENDING_TRACKS, QueueEntry, VoiceSession
 from .transport import MediaVoiceClient, VoiceEncryptionTimeout
 from .views import NO_MENTIONS, ControlView, SearchResults, now_playing, queue_embed
-from .youtube import Track, resolve_stream, search_youtube, video_id_from_link
+from .youtube import (
+    PlaylistLink,
+    Track,
+    load_playlist,
+    parse_youtube_link,
+    resolve_stream,
+    search_youtube,
+)
 
 if TYPE_CHECKING:
     from chuni_penguin.bot import ChuniBot
@@ -302,6 +309,53 @@ class MediaVoice(
             status += "\n" + tr(member, "notice")
         return status
 
+    async def add_playlist(
+        self,
+        member: discord.Member,
+        origin: discord.abc.Messageable | None,
+        target: PlaybackTarget,
+        link: PlaylistLink,
+    ) -> str:
+        guild_id = member.guild.id
+        playlist = await load_playlist(
+            link, limit=MAX_PENDING_TRACKS, guild_id=guild_id
+        )
+        async with self._locks[guild_id]:
+            joined = guild_id not in self.sessions
+            session = await self._join_locked(member, target)
+            slots = session.queue_slots
+            if not slots:
+                message = tr(member, "queue_full", limit=MAX_PENDING_TRACKS)
+                raise commands.CommandError(message)
+            entries = [QueueEntry(track, origin) for track in playlist.tracks[:slots]]
+            session.add_many(entries)
+            pending = len(session.queue)
+
+        _log.info(
+            "Imported YouTube playlist %s, %d songs, %d pending",
+            link.playlist_id,
+            len(entries),
+            pending,
+        )
+        status = tr(
+            member,
+            "playlist_added",
+            title=discord.utils.escape_markdown(playlist.title[:150]),
+            added=len(entries),
+            pending=pending,
+        )
+        if playlist.skipped:
+            status += "\n" + tr(member, "playlist_skipped", count=playlist.skipped)
+        if playlist.limited:
+            status += "\n" + tr(member, "playlist_limit", limit=MAX_PENDING_TRACKS)
+        if omitted := len(playlist.tracks) - len(entries):
+            status += "\n" + tr(
+                member, "playlist_overflow", count=omitted, limit=MAX_PENDING_TRACKS
+            )
+        if joined:
+            status += "\n" + tr(member, "notice")
+        return status
+
     async def request_track(
         self,
         member: discord.Member,
@@ -315,12 +369,16 @@ class MediaVoice(
         if not query or len(query) > 500:
             message = tr(member, "bad_query")
             raise commands.CommandError(message)
-        video_id = video_id_from_link(query, guild_id=member.guild.id)
-        if mode == "search" and video_id is not None:
+        link = parse_youtube_link(
+            query, playlists=mode != "add", guild_id=member.guild.id
+        )
+        if mode == "search" and link is not None:
             message = tr(member, "keyword_only")
             raise commands.CommandError(message)
-        if video_id is not None:
-            return await self.add_video(member, origin, target, video_id), None
+        if isinstance(link, PlaylistLink):
+            return await self.add_playlist(member, origin, target, link), None
+        if link is not None:
+            return await self.add_video(member, origin, target, link), None
         if mode == "add":
             message = tr(member, "link_only")
             raise commands.CommandError(message)
@@ -367,11 +425,11 @@ class MediaVoice(
 
     @commands.hybrid_command(name="play", aliases=["p"])
     @app_commands.describe(
-        query="YouTube link or search terms / YouTube 影片連結或搜尋關鍵字"
+        query="YouTube video, playlist link, or search terms / YouTube 影片、播放清單連結或搜尋關鍵字"
     )
     @commands.guild_only()
     async def play(self, ctx: PenguinGuildContext, *, query: str):
-        """Play a YouTube link or pick a search result. 播放 YouTube 影片，或從搜尋結果選歌。"""
+        """Play a YouTube video, playlist, or search result. 播放 YouTube 影片、播放清單或搜尋結果。"""
         await self._request(ctx, query, "play")
 
     @commands.hybrid_command(name="add", aliases=["addsong"])

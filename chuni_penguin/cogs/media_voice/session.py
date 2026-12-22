@@ -4,7 +4,7 @@ import asyncio
 import logging
 import random
 from collections import deque
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from enum import StrEnum
@@ -29,6 +29,7 @@ _PLAYBACK_ERRORS = (
     TimeoutError,
 )
 _TTS_ERRORS = (*_PLAYBACK_ERRORS, aiohttp.ClientError, EdgeTTSException)
+MAX_PENDING_TRACKS = 100
 
 
 class PlaybackMode(StrEnum):
@@ -155,15 +156,32 @@ class VoiceSession:
         self._pause_on_error(error)
 
     def add(self, entry: QueueEntry, stream: Stream | None = None) -> bool:
+        return self.add_many((entry,), stream)
+
+    @property
+    def queue_slots(self) -> int:
+        slots = MAX_PENDING_TRACKS - len(self.queue)
         if self.current is None:
-            self._start_track(entry, stream)
-            return True
-        if len(self.queue) >= 100:
-            message = text(self.channel, "queue_full")
+            slots += 1  # One track can start immediately.
+        return max(0, slots)
+
+    def add_many(
+        self, entries: Sequence[QueueEntry], stream: Stream | None = None
+    ) -> bool:
+        if not entries:
+            return False
+        idle = self.current is None
+        if len(entries) > self.queue_slots:
+            message = text(self.channel, "queue_full", limit=MAX_PENDING_TRACKS)
             raise commands.CommandError(message)
-        self.queue.append(entry)
-        self._changed(self)
-        return False
+        self.queue.extend(entries)
+        if idle and stream is not None:
+            self._start_track(self.queue.popleft(), stream)
+        elif idle:
+            self._advance()
+        else:
+            self._changed(self)
+        return idle
 
     def cycle_mode(self) -> str:
         modes = tuple(PlaybackMode)
@@ -302,7 +320,9 @@ class VoiceSession:
         if not self.history:
             message = text(self.channel, "no_previous")
             raise commands.CommandError(message)
-        if self.current is not None:
+        # A shuffle draw is consumed when selected. Stepping back replays
+        # history, and the next draw still comes from the unplayed entries.
+        if self.current is not None and self.mode is not PlaybackMode.SHUFFLE:
             self.queue.appendleft(self.current)
         self._start_track(self.history.pop())
         return text(self.channel, "went_back")

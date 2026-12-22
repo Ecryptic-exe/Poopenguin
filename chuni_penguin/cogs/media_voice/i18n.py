@@ -80,15 +80,35 @@ _MESSAGES = {
         "Added “{title}” to the queue. Pending: {count}.",
         "已加入播放清單〈{title}〉，目前待播 {count} 首。",
     ),
+    "playlist_added": (
+        "Added {added} tracks from “{title}”. Pending: {pending}.",
+        "已從〈{title}〉加入 {added} 首，目前待播 {pending} 首。",
+    ),
+    "playlist_skipped": (
+        "Skipped {count} unavailable entries.",
+        "已略過 {count} 筆無法播放的項目。",
+    ),
+    "playlist_limit": (
+        "Only the first {limit} entries are read. Tracks beyond that can't be added.",
+        "每次只讀取播放清單前 {limit} 筆，超出的歌曲無法加入。",
+    ),
+    "playlist_overflow": (
+        "The queue holds up to {limit} pending tracks. {count} tracks couldn't be added.",
+        "待播上限為 {limit} 首，有 {count} 首因超過上限而無法加入。",
+    ),
     "pending": ("Up next ({count})", "待播歌曲（{count} 首）"),
     "reconnecting": ("Reconnecting to voice…", "語音正在重新連線…"),
     "bad_query": (
-        "Enter a video link or search term between 1 and 500 characters.",
-        "請輸入 1 到 500 個字元的影片連結或搜尋關鍵字。",
+        "Enter a link or search term between 1 and 500 characters.",
+        "請輸入 1 到 500 個字元的連結或搜尋關鍵字。",
     ),
     "keyword_only": (
         "Enter search terms. For links, use `/play` or Add.",
         "請輸入搜尋關鍵字。影片連結可用 `/play` 或「加歌」。",
+    ),
+    "youtube_link": (
+        "Paste a YouTube video or playlist link.",
+        "請貼上 YouTube 影片或播放清單連結。",
     ),
     "link_only": ("Paste a YouTube video link.", "請貼上 YouTube 影片連結。"),
     "single_link": (
@@ -98,6 +118,14 @@ _MESSAGES = {
     "lookup_failed": (
         "Couldn't reach YouTube. Try again later or choose another public video.",
         "暫時無法取得 YouTube 資料。請稍後重試，或換一個公開影片。",
+    ),
+    "playlist_lookup_failed": (
+        "Couldn't read that YouTube playlist. Check that it's public or unlisted, then try again.",
+        "無法讀取該 YouTube 播放清單。請確認清單為公開或不公開（知道連結即可觀看），再試一次。",
+    ),
+    "playlist_empty": (
+        "No playable entries found in this YouTube playlist.",
+        "這份 YouTube 播放清單沒有可加入的歌曲。",
     ),
     "no_audio": (
         "No playable YouTube audio track found.",
@@ -112,8 +140,8 @@ _MESSAGES = {
     ),
     "selecting": ("Still processing the previous selection.", "正在處理上一次選擇。"),
     "queue_full": (
-        "The queue is full. Wait for a track to finish.",
-        "播放清單已滿，請等一首歌播完。",
+        "Can't add tracks. The queue already has {limit} pending tracks.",
+        "待播歌曲已達 {limit} 首上限，無法再加入。",
     ),
     "failed": ("Couldn't play “{title}”.", "無法播放〈{title}〉。"),
     "no_previous": ("No previous track.", "目前沒有上一首。"),

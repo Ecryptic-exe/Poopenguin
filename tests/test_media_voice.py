@@ -2,7 +2,7 @@ import asyncio
 from collections import defaultdict
 from struct import pack, unpack_from
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import aiohttp
 import discord
@@ -25,7 +25,13 @@ from chuni_penguin.cogs.media_voice.views import (
     TrackForm,
     queue_embed,
 )
-from chuni_penguin.cogs.media_voice.youtube import Stream, Track, video_id_from_link
+from chuni_penguin.cogs.media_voice.youtube import (
+    Playlist,
+    PlaylistLink,
+    Stream,
+    Track,
+    parse_youtube_link,
+)
 from chuni_penguin.cogs.poopenguin import config as preferences
 
 
@@ -141,6 +147,36 @@ async def test_shuffle_draws_once_and_off_preserves_remaining_order(
         session.skip()
         assert session.current is None
     finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
+async def test_shuffle_buttons_go_back_in_history_and_draw_from_pending(
+    monkeypatch, languages
+):
+    session = VoiceSession(Mock(), channel_for(42), "ffmpeg", Mock())
+    monkeypatch.setattr(session, "_play", lambda *_: asyncio.Event().wait())
+    draw = Mock(side_effect=[2, 1, 1])
+    monkeypatch.setattr(playback.random, "randrange", draw)
+    entries = [QueueEntry(Track(name, name, 120, ""), None) for name in "abcd"]
+    panel = ControlView(Mock(), session)
+    interaction = SimpleNamespace(response=SimpleNamespace(defer=AsyncMock()))
+    try:
+        session.cycle_mode()
+        session.cycle_mode()
+        session.add_many(entries)
+        assert session.current is entries[2]
+        await panel.skip.callback(interaction)
+        assert session.current is entries[1]
+        await panel.previous.callback(interaction)
+        assert session.current is entries[2]
+        assert draw.call_count == 2
+        await panel.skip.callback(interaction)
+        assert session.current is entries[3]
+        assert list(session.queue) == [entries[0]]
+        assert [call.args for call in draw.call_args_list] == [(4,), (3,), (2,)]
+    finally:
+        panel.stop()
         await session.close()
 
 
@@ -470,15 +506,138 @@ async def test_discord_message_update_after_editing_controls(languages):
     ],
 )
 def test_youtube_links_resolve_to_one_video(link):
-    assert video_id_from_link(link) == "abcdefghijk"
+    assert parse_youtube_link(link) == "abcdefghijk"
 
 
 def test_search_terms_and_non_youtube_urls_are_distinguished():
-    assert video_id_from_link("台灣鋼琴演奏") is None
+    assert parse_youtube_link("台灣鋼琴演奏") is None
     with pytest.raises(commands.CommandError, match="YouTube"):
-        video_id_from_link("https://youtu.be.example.org/abcdefghijk")
+        parse_youtube_link("https://youtu.be.example.org/abcdefghijk")
     with pytest.raises(commands.CommandError, match="YouTube"):
-        video_id_from_link("https://www.youtube.com/playlist?list=PL123")
+        parse_youtube_link("https://www.youtube.com/playlist?list=PL123")
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "<https://www.youtube.com/playlist?list=PL123&si=share>",
+        "music.youtube.com/playlist?list=PL123",
+        "https://www.youtube.com/watch?v=abcdefghijk&list=PL123&index=17",
+        "https://youtu.be/abcdefghijk?list=PL123",
+    ],
+)
+def test_playlists_are_parsed_from_youtube_share_links(link):
+    assert parse_youtube_link(link, playlists=True) == PlaylistLink("PL123")
+
+
+@pytest.mark.asyncio
+async def test_playlist_extraction_reads_only_first_100_entries(monkeypatch, languages):
+    ydl = MagicMock()
+    downloader = ydl.return_value.__enter__.return_value
+
+    def extract(_url, *, download):
+        assert not download
+        options = ydl.call_args.args[0]
+        assert options["playlist_items"] == "1:100"
+        assert options["extract_flat"] and not options["noplaylist"]
+        return {
+            "title": "Big playlist",
+            "playlist_count": 3000,
+            "entries": [
+                {"id": f"{index:011}", "title": f"Song {index}"} for index in range(100)
+            ],
+        }
+
+    downloader.extract_info.side_effect = extract
+    monkeypatch.setattr(youtube, "YoutubeDL", ydl)
+    playlist = await youtube.load_playlist(
+        PlaylistLink("PL123"), limit=100, guild_id=42
+    )
+    assert playlist.title == "Big playlist"
+    assert [song.title for song in playlist.tracks] == [f"Song {i}" for i in range(100)]
+    assert playlist.limited and playlist.skipped == 0
+    downloader.extract_info.assert_called_once_with(
+        "https://www.youtube.com/playlist?list=PL123", download=False
+    )
+
+
+@pytest.mark.asyncio
+async def test_playlist_keeps_order_and_duplicates_and_skips_unavailable(
+    monkeypatch, languages
+):
+    good = {"id": "abcdefghijk", "title": "Song"}
+    lookup = AsyncMock(
+        return_value={
+            "title": "Short playlist",
+            "entries": [
+                good,
+                None,
+                {"id": "zzzzzzzzzzz", "availability": "private"},
+                {"id": "ABCDEFGHIJK", "title": "[Deleted video]"},
+                good,
+            ],
+        }
+    )
+    monkeypatch.setattr(youtube, "_lookup", lookup)
+    playlist = await youtube.load_playlist(
+        PlaylistLink("PL123"), limit=100, guild_id=42
+    )
+    assert [track.video_id for track in playlist.tracks] == ["abcdefghijk"] * 2
+    assert playlist.skipped == 3 and not playlist.limited
+    lookup.return_value["entries"] = [None]
+    with pytest.raises(commands.CommandError, match="沒有可加入"):
+        await youtube.load_playlist(PlaylistLink("PL123"), limit=100, guild_id=42)
+
+
+@pytest.mark.asyncio
+async def test_play_playlist_warns_about_import_and_queue_limits(
+    monkeypatch, languages
+):
+    guild = SimpleNamespace(id=42, me=object(), voice_client=None)
+    channel = Mock(spec=discord.VoiceChannel, id=9, guild=guild)
+    channel.permissions_for.return_value = discord.Permissions(
+        view_channel=True, connect=True, speak=True
+    )
+    channel.connect = AsyncMock(
+        return_value=Mock(spec=discord.VoiceClient, channel=channel)
+    )
+    member = Mock(
+        spec=discord.Member, guild=guild, id=19, voice=SimpleNamespace(channel=channel)
+    )
+    cog = media_voice.MediaVoice(Mock())
+    tracks = [Track(f"{index:011}", f"Song {index}", 120, "") for index in range(100)]
+    read = AsyncMock(
+        return_value=Playlist("Big playlist", tracks, skipped=0, limited=True)
+    )
+    monkeypatch.setattr(media_voice, "load_playlist", read)
+    monkeypatch.setattr(media_voice.shutil, "which", lambda _: "ffmpeg")
+    monkeypatch.setattr(VoiceSession, "_play", lambda *_: asyncio.Event().wait())
+    ctx = SimpleNamespace(
+        author=member, channel=channel, defer=AsyncMock(), send=AsyncMock()
+    )
+    query = "https://www.youtube.com/playlist?list=PL123"
+    try:
+        await cog.play.callback(cog, ctx, query=query)
+        message = ctx.send.await_args.args[0]
+        assert "加入 100 首" in message and "超出的歌曲無法加入" in message
+        read.assert_awaited_once_with(PlaylistLink("PL123"), limit=100, guild_id=42)
+        session = cog.sessions[42]
+        assert session.current.track is tracks[0]
+        assert [entry.track for entry in session.queue] == tracks[1:]
+        assert len(queue_embed(session).description) <= 4096
+
+        await cog.play.callback(cog, ctx, query=query)
+        message = ctx.send.await_args.args[0]
+        assert "加入 1 首" in message and "99 首因超過上限而無法加入" in message
+        assert len(session.queue) == 100
+        assert session.queue[-1].track is tracks[0]
+
+        with pytest.raises(commands.CommandError, match=r"100 首上限.*無法再加入"):
+            await cog.play.callback(cog, ctx, query=query)
+        assert len(session.queue) == 100
+        channel.connect.assert_awaited_once()
+    finally:
+        await cog.cog_unload()
 
 
 @pytest.mark.asyncio
