@@ -1,5 +1,5 @@
 # ruff: noqa: RUF001, RUF002
-"""YouTube playback and Mandarin TTS for Poopenguin's voice channels."""
+"""YouTube playback and TTS for Poopenguin's voice channels."""
 
 import asyncio
 import logging
@@ -17,6 +17,7 @@ from discord.ext import commands
 
 from chuni_penguin.context import PenguinContext, PenguinGuildContext
 
+from .audio import MAX_TTS_MESSAGE_LENGTH, TTS_VOICES
 from .i18n import text as tr
 from .session import MAX_PENDING_TRACKS, QueueEntry, VoiceSession
 from .transport import MediaVoiceClient, VoiceEncryptionTimeout
@@ -306,7 +307,9 @@ class MediaVoice(
         else:
             status = tr(member, "queued", title=title, count=count)
         if joined:
-            status += "\n" + tr(member, "notice")
+            status += "\n" + tr(
+                member, "notice", language=tr(member, f"voice_{session.tts_language}")
+            )
         return status
 
     async def add_playlist(
@@ -353,7 +356,9 @@ class MediaVoice(
                 member, "playlist_overflow", count=omitted, limit=MAX_PENDING_TRACKS
             )
         if joined:
-            status += "\n" + tr(member, "notice")
+            status += "\n" + tr(
+                member, "notice", language=tr(member, f"voice_{session.tts_language}")
+            )
         return status
 
     async def request_track(
@@ -369,9 +374,7 @@ class MediaVoice(
         if not query or len(query) > 500:
             message = tr(member, "bad_query")
             raise commands.CommandError(message)
-        link = parse_youtube_link(
-            query, playlists=mode != "add", guild_id=member.guild.id
-        )
+        link = parse_youtube_link(query, guild_id=member.guild.id)
         if mode == "search" and link is not None:
             message = tr(member, "keyword_only")
             raise commands.CommandError(message)
@@ -380,7 +383,7 @@ class MediaVoice(
         if link is not None:
             return await self.add_video(member, origin, target, link), None
         if mode == "add":
-            message = tr(member, "link_only")
+            message = tr(member, "youtube_link")
             raise commands.CommandError(message)
 
         results = await search_youtube(query, guild_id=member.guild.id)
@@ -417,7 +420,11 @@ class MediaVoice(
             session = await self._join_locked(
                 ctx.author, self.playback_target(ctx.author)
             )
-        notice = tr(ctx, "notice" if session.tts_enabled else "tts_off")
+        notice = tr(
+            ctx,
+            "notice" if session.tts_enabled else "tts_off",
+            language=tr(ctx, f"voice_{session.tts_language}"),
+        )
         await ctx.send(
             tr(ctx, "joined", channel=session.channel.mention, notice=notice),
             allowed_mentions=NO_MENTIONS,
@@ -433,10 +440,12 @@ class MediaVoice(
         await self._request(ctx, query, "play")
 
     @commands.hybrid_command(name="add", aliases=["addsong"])
-    @app_commands.describe(link="YouTube link / YouTube 影片連結")
+    @app_commands.describe(
+        link="YouTube video or playlist link / YouTube 影片或播放清單連結"
+    )
     @commands.guild_only()
     async def add(self, ctx: PenguinGuildContext, *, link: str):
-        """Add a YouTube video to the queue. 把 YouTube 影片加入播放清單。"""
+        """Queue a YouTube video or playlist. 把 YouTube 影片或播放清單加入待播清單。"""
         await self._request(ctx, link, "add")
 
     @commands.hybrid_command(name="search", aliases=["ytsearch"])
@@ -506,14 +515,61 @@ class MediaVoice(
 
     @commands.hybrid_command(name="tts", aliases=["readchat"])
     @app_commands.describe(
-        enabled="Enable Mandarin TTS or omit to toggle / 是否開啟中文朗讀，省略時切換開關"
+        enabled="Enable TTS or omit to toggle / 是否開啟朗讀，省略時切換開關"
     )
     @commands.guild_only()
     async def tts(self, ctx: PenguinGuildContext, *, enabled: bool | None = None):
-        """Turn Mandarin TTS on or off. 開關這個語音頻道的中文文字朗讀。"""
+        """Turn chat TTS on or off. 開關這個語音頻道的文字朗讀。"""
         session = self.require_session(ctx.author)
         session.set_tts(enabled=not session.tts_enabled if enabled is None else enabled)
-        await ctx.send(tr(ctx, "tts_on" if session.tts_enabled else "tts_off"))
+        await ctx.send(
+            tr(
+                ctx,
+                "tts_on" if session.tts_enabled else "tts_off",
+                language=tr(ctx, f"voice_{session.tts_language}"),
+            )
+        )
+
+    @commands.hybrid_command(name="ttslang", aliases=["ttsvoice"])
+    @app_commands.choices(
+        language=[
+            app_commands.Choice(
+                name=f"{tr('english', f'voice_{code}')} / {tr('chinese', f'voice_{code}')}",
+                value=code,
+            )
+            for code in TTS_VOICES
+        ]
+    )
+    @app_commands.describe(
+        language="TTS language or automatic detection / 朗讀語言或自動辨識"
+    )
+    @commands.guild_only()
+    async def ttslang(self, ctx: PenguinGuildContext, *, language: str | None = None):
+        """Show or set the voice channel's TTS language. 查看或切換朗讀語言。"""
+        session = self.require_session(ctx.author)
+        options = ", ".join(f"`{code}`" for code in TTS_VOICES)
+        if language is None:
+            await ctx.send(
+                tr(
+                    ctx,
+                    "tts_language_list",
+                    language=tr(ctx, f"voice_{session.tts_language}"),
+                    options=options,
+                )
+            )
+            return
+        language = language.strip().casefold()
+        if language not in TTS_VOICES:
+            message = tr(ctx, "tts_language_invalid", options=options)
+            raise commands.BadArgument(message)
+        session.set_tts_language(language)
+        await ctx.send(
+            tr(
+                ctx,
+                "tts_language_set",
+                language=tr(ctx, f"voice_{session.tts_language}"),
+            )
+        )
 
     async def _leave(self, ctx: PenguinGuildContext):
         await ctx.defer()
@@ -583,8 +639,13 @@ class MediaVoice(
                 or not session.voice.is_connected()
             ):
                 return
-            text = _NON_SPEECH.sub("", message.clean_content)
-            text = " ".join(discord.utils.remove_markdown(text).split())[:300]
+            cleaned = discord.utils.remove_markdown(
+                _NON_SPEECH.sub("", message.clean_content)
+            )
+            text = "\n".join(
+                " ".join(line.split()) for line in cleaned.splitlines()
+            ).strip()
+            text = text[:MAX_TTS_MESSAGE_LENGTH]
             if text:
                 session.speak(text)
 

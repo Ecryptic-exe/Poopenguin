@@ -437,6 +437,7 @@ async def test_slash_commands_prefix_aliases_and_control_rows(monkeypatch, langu
             "play": "p",
             "control": "ctl",
             "tts": "readchat",
+            "ttslang": "ttsvoice",
             "stop": "st",
             "leave": "dc",
             "fuckoff": "fo",
@@ -500,7 +501,7 @@ async def test_discord_message_update_after_editing_controls(languages):
     "link",
     [
         "<https://youtu.be/abcdefghijk?t=42>",
-        "https://music.youtube.com/watch?v=abcdefghijk&list=PL123",
+        "https://music.youtube.com/watch?v=abcdefghijk",
         "www.youtube.com/shorts/abcdefghijk?si=123",
         "https://www.youtube.com/live/abcdefghijk",
     ],
@@ -514,7 +515,7 @@ def test_search_terms_and_non_youtube_urls_are_distinguished():
     with pytest.raises(commands.CommandError, match="YouTube"):
         parse_youtube_link("https://youtu.be.example.org/abcdefghijk")
     with pytest.raises(commands.CommandError, match="YouTube"):
-        parse_youtube_link("https://www.youtube.com/playlist?list=PL123")
+        parse_youtube_link("https://www.youtube.com/playlist?list=%2Finvalid")
 
 
 @pytest.mark.parametrize(
@@ -527,34 +528,34 @@ def test_search_terms_and_non_youtube_urls_are_distinguished():
     ],
 )
 def test_playlists_are_parsed_from_youtube_share_links(link):
-    assert parse_youtube_link(link, playlists=True) == PlaylistLink("PL123")
+    assert parse_youtube_link(link) == PlaylistLink("PL123")
 
 
 @pytest.mark.asyncio
-async def test_playlist_extraction_reads_only_first_100_entries(monkeypatch, languages):
+async def test_playlist_extraction_reads_only_first_200_entries(monkeypatch, languages):
     ydl = MagicMock()
     downloader = ydl.return_value.__enter__.return_value
 
     def extract(_url, *, download):
         assert not download
         options = ydl.call_args.args[0]
-        assert options["playlist_items"] == "1:100"
+        assert options["playlist_items"] == "1:200"
         assert options["extract_flat"] and not options["noplaylist"]
         return {
             "title": "Big playlist",
             "playlist_count": 3000,
             "entries": [
-                {"id": f"{index:011}", "title": f"Song {index}"} for index in range(100)
+                {"id": f"{index:011}", "title": f"Song {index}"} for index in range(200)
             ],
         }
 
     downloader.extract_info.side_effect = extract
     monkeypatch.setattr(youtube, "YoutubeDL", ydl)
     playlist = await youtube.load_playlist(
-        PlaylistLink("PL123"), limit=100, guild_id=42
+        PlaylistLink("PL123"), limit=200, guild_id=42
     )
     assert playlist.title == "Big playlist"
-    assert [song.title for song in playlist.tracks] == [f"Song {i}" for i in range(100)]
+    assert [song.title for song in playlist.tracks] == [f"Song {i}" for i in range(200)]
     assert playlist.limited and playlist.skipped == 0
     downloader.extract_info.assert_called_once_with(
         "https://www.youtube.com/playlist?list=PL123", download=False
@@ -590,7 +591,7 @@ async def test_playlist_keeps_order_and_duplicates_and_skips_unavailable(
 
 
 @pytest.mark.asyncio
-async def test_play_playlist_warns_about_import_and_queue_limits(
+async def test_play_and_add_button_respect_playlist_and_queue_limits(
     monkeypatch, languages
 ):
     guild = SimpleNamespace(id=42, me=object(), voice_client=None)
@@ -605,12 +606,13 @@ async def test_play_playlist_warns_about_import_and_queue_limits(
         spec=discord.Member, guild=guild, id=19, voice=SimpleNamespace(channel=channel)
     )
     cog = media_voice.MediaVoice(Mock())
-    tracks = [Track(f"{index:011}", f"Song {index}", 120, "") for index in range(100)]
+    tracks = [Track(f"{index:011}", f"Song {index}", 120, "") for index in range(200)]
     read = AsyncMock(
         return_value=Playlist("Big playlist", tracks, skipped=0, limited=True)
     )
     monkeypatch.setattr(media_voice, "load_playlist", read)
     monkeypatch.setattr(media_voice.shutil, "which", lambda _: "ffmpeg")
+    monkeypatch.setattr(cog, "_check_permission", Mock())
     monkeypatch.setattr(VoiceSession, "_play", lambda *_: asyncio.Event().wait())
     ctx = SimpleNamespace(
         author=member, channel=channel, defer=AsyncMock(), send=AsyncMock()
@@ -619,22 +621,34 @@ async def test_play_playlist_warns_about_import_and_queue_limits(
     try:
         await cog.play.callback(cog, ctx, query=query)
         message = ctx.send.await_args.args[0]
-        assert "加入 100 首" in message and "超出的歌曲無法加入" in message
-        read.assert_awaited_once_with(PlaylistLink("PL123"), limit=100, guild_id=42)
+        assert "加入 200 首" in message and "超出的歌曲無法加入" in message
+        read.assert_awaited_once_with(PlaylistLink("PL123"), limit=200, guild_id=42)
         session = cog.sessions[42]
         assert session.current.track is tracks[0]
         assert [entry.track for entry in session.queue] == tracks[1:]
+        panel = ControlView(cog, session)
+        interaction = SimpleNamespace(
+            user=member,
+            channel_id=channel.id,
+            channel=channel,
+            response=SimpleNamespace(send_modal=AsyncMock(), defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        await panel.add.callback(interaction)
+        modal = interaction.response.send_modal.await_args.args[0]
+        assert isinstance(modal, TrackForm)
+        modal.query._value = query
+        await modal.on_submit(interaction)
+        message = interaction.followup.send.await_args.args[0]
+        assert "加入 1 首" in message and "199 首因超過上限而無法加入" in message
+        assert interaction.followup.send.await_args.kwargs["ephemeral"]
+        assert len(session.queue) == 200
+        assert session.queue[-1].track is tracks[0]
         assert len(queue_embed(session).description) <= 4096
 
-        await cog.play.callback(cog, ctx, query=query)
-        message = ctx.send.await_args.args[0]
-        assert "加入 1 首" in message and "99 首因超過上限而無法加入" in message
-        assert len(session.queue) == 100
-        assert session.queue[-1].track is tracks[0]
-
-        with pytest.raises(commands.CommandError, match=r"100 首上限.*無法再加入"):
-            await cog.play.callback(cog, ctx, query=query)
-        assert len(session.queue) == 100
+        with pytest.raises(commands.CommandError, match=r"200 首上限.*無法再加入"):
+            await cog.add.callback(cog, ctx, link=query)
+        assert len(session.queue) == 200
         channel.connect.assert_awaited_once()
     finally:
         await cog.cog_unload()
@@ -855,10 +869,9 @@ async def test_speech_is_forwarded_before_synthesis_ends():
     finish = asyncio.Event()
 
     async def stream():
-        yield {"type": "WordBoundary"}
-        yield {"type": "audio", "data": b"first"}
+        yield b"first"
         await finish.wait()
-        yield {"type": "audio", "data": b"second"}
+        yield b"second"
 
     pipe = Mock(drain=AsyncMock())
     chunks = []
@@ -868,7 +881,7 @@ async def test_speech_is_forwarded_before_synthesis_ends():
         sent.set()
 
     pipe.write.side_effect = write
-    task = asyncio.create_task(audio._write_mp3(pipe, SimpleNamespace(stream=stream)))
+    task = asyncio.create_task(audio._write_mp3(pipe, stream()))
     try:
         await asyncio.wait_for(sent.wait(), 1)
         assert chunks == [b"first"]
@@ -884,10 +897,12 @@ async def test_speech_is_forwarded_before_synthesis_ends():
 async def test_speech_prefetch_is_bounded_and_preserves_order(monkeypatch):
     voice = Mock()
     session = VoiceSession(voice, channel_for(42), "ffmpeg", Mock())
+    session.set_tts_language("zh-tw")
     started = []
     release = asyncio.Event()
     decoded = {name: asyncio.Event() for name in ("first", "second", "third")}
-    monkeypatch.setattr(playback, "synthesize", lambda text, connector: text)
+    synth = Mock(side_effect=lambda text, _connector, *, language: text)
+    monkeypatch.setattr(playback, "synthesize", synth)
 
     async def decode(pcm, _ffmpeg, _source, *, speech):
         started.append(speech)
@@ -908,8 +923,10 @@ async def test_speech_prefetch_is_bounded_and_preserves_order(monkeypatch):
 
     monkeypatch.setattr(playback, "decode_pcm", decode)
     try:
-        for name in ("first", "second", "third"):
-            session.speak(name)
+        session.speak("first")
+        session.speak("second")
+        session.set_tts_language("auto")
+        session.speak("third")
         await asyncio.wait_for(decoded["second"].wait(), 1)
         assert started == ["first", "second"]
         assert session.mix.speech is None
@@ -919,6 +936,11 @@ async def test_speech_prefetch_is_bounded_and_preserves_order(monkeypatch):
         await read_line(b"second")
         await read_line(b"third")
         assert started == ["first", "second", "third"]
+        assert [call.kwargs["language"] for call in synth.call_args_list] == [
+            "zh-tw",
+            "zh-tw",
+            "auto",
+        ]
         assert not session._speech_queue
         voice.play.assert_called_once()
     finally:
@@ -930,7 +952,9 @@ async def test_tts_failure_advances_and_disable_cancels_prefetch(monkeypatch):
     session = VoiceSession(Mock(), channel_for(42), "ffmpeg", Mock())
     session.mix.music = music = PCMInput()
     cancelled = []
-    monkeypatch.setattr(playback, "synthesize", lambda text, connector: text)
+    monkeypatch.setattr(
+        playback, "synthesize", lambda text, _connector, *, language: text
+    )
 
     async def decode(pcm, _ffmpeg, _source, *, speech):
         if speech == "timeout":
@@ -961,6 +985,67 @@ async def test_tts_failure_advances_and_disable_cancels_prefetch(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_tts_auto_streams_each_language_in_order(monkeypatch):
+    japanese = "おはようございます。SEGA の音声テストです。"
+    english = "This is an English speech test."
+    chinese = "今天來測試 CHUNITHM 的文字朗讀。"
+    korean = "안녕하세요. 한국어 테스트입니다."
+    text = f"{japanese}\n{japanese}\n{english}\n\n{chinese}\n{korean}"
+    calls = []
+
+    def communicate(section, voice, **_kwargs):
+        calls.append((voice, section))
+
+        async def stream():
+            yield {"type": "WordBoundary"}
+            yield {"type": "audio", "data": section.encode()}
+
+        return SimpleNamespace(stream=stream)
+
+    monkeypatch.setattr(audio.edge_tts, "Communicate", communicate)
+    chunks = [chunk async for chunk in audio.synthesize(text, Mock(), language="auto")]
+    assert calls == [
+        (audio.TTS_VOICES["ja"], f"{japanese}\n{japanese}"),
+        (audio.TTS_VOICES["auto"], english),
+        (audio.TTS_VOICES["zh-tw"], chinese),
+        (audio.TTS_VOICES["ko"], korean),
+    ]
+    assert chunks == [section.encode() for _, section in calls]
+    assert audio.speech_sections(text, "zh-hk") == [(audio.TTS_VOICES["zh-hk"], text)]
+    many_lines = "\n".join([japanese, english] * audio.MAX_TTS_SECTIONS)
+    sections = audio.speech_sections(many_lines, "auto")
+    assert len(sections) == audio.MAX_TTS_SECTIONS
+    assert "\n".join(section for _, section in sections) == many_lines
+
+
+@pytest.mark.asyncio
+async def test_tts_language_command_and_panel(monkeypatch, languages):
+    cog = media_voice.MediaVoice(Mock())
+    session = VoiceSession(Mock(), channel_for(42), "ffmpeg", Mock())
+    other = VoiceSession(Mock(), channel_for(43), "ffmpeg", Mock())
+    ctx = SimpleNamespace(guild=SimpleNamespace(id=42), author=Mock(), send=AsyncMock())
+    monkeypatch.setattr(cog, "require_session", Mock(return_value=session))
+    panel = ControlView(cog, session)
+    try:
+        assert session.tts_language == other.tts_language == "auto"
+        assert "自動辨識" in panel.render().footer.text
+        await cog.ttslang.callback(cog, ctx, language="JA")
+        assert session.tts_language == "ja"
+        assert other.tts_language == "auto"
+        assert "日文" in ctx.send.await_args.args[0]
+        with pytest.raises(commands.BadArgument, match="選擇朗讀語言"):
+            await cog.ttslang.callback(cog, ctx, language="unsupported")
+        assert session.tts_language == "ja"
+        await cog.ttslang.callback(cog, ctx, language="auto")
+        await cog.tts.callback(cog, ctx, enabled=False)
+        assert not session.tts_enabled and session.tts_language == "auto"
+    finally:
+        panel.stop()
+        await session.close()
+        await other.close()
+
+
+@pytest.mark.asyncio
 async def test_tts_reads_only_messages_in_the_active_voice_channel(monkeypatch):
     guild = SimpleNamespace(id=42)
     channel = Mock(spec=discord.VoiceChannel, id=9, guild=guild)
@@ -973,14 +1058,20 @@ async def test_tts_reads_only_messages_in_the_active_voice_channel(monkeypatch):
     cog.sessions[guild.id] = session
     monkeypatch.setattr(cog, "_check_permission", Mock())
     context = AsyncMock(
-        side_effect=[SimpleNamespace(prefix="!"), SimpleNamespace(prefix=None)]
+        side_effect=[
+            SimpleNamespace(prefix="!"),
+            SimpleNamespace(prefix=None),
+            SimpleNamespace(prefix=None),
+        ]
     )
     monkeypatch.setattr(commands.Bot, "get_context", context)
 
+    long_message = "日本語のテストです。" * 40 + "\nAn English paragraph.\n中文段落。"
     for channel_id, text in (
         (8, "其他頻道"),
         (9, "!p 歌名"),
         (9, "你好 https://example.test"),
+        (9, long_message),
     ):
         message = Mock(
             author=member, channel=SimpleNamespace(id=channel_id), clean_content=text
@@ -988,7 +1079,10 @@ async def test_tts_reads_only_messages_in_the_active_voice_channel(monkeypatch):
         message.is_system.return_value = False
         await cog.on_message(message)
 
-    session.speak.assert_called_once_with("你好")
+    assert [call.args[0] for call in session.speak.call_args_list] == [
+        "你好",
+        long_message,
+    ]
     session.set_tts(enabled=False)
     await cog.on_message(message)
-    assert context.await_count == 2
+    assert context.await_count == 3

@@ -120,7 +120,7 @@ class Stream:
 
 
 def parse_youtube_link(
-    query: str, *, playlists: bool = False, guild_id: int | None = None
+    query: str, *, guild_id: int | None = None
 ) -> str | PlaylistLink | None:
     """Return the video ID or playlist link, or None for search terms."""
     value = query.strip().removeprefix("<").removesuffix(">")
@@ -129,7 +129,7 @@ def parse_youtube_link(
     if "://" not in value:
         return None
 
-    error = text(guild_id, "youtube_link" if playlists else "single_link")
+    error = text(guild_id, "youtube_link")
     try:
         url = urlsplit(value)
     except ValueError as exc:
@@ -148,7 +148,7 @@ def parse_youtube_link(
         video_id = path[1]
     playlist_id = params.get("list", [""])[0]
     playlist_path = path in (["playlist"], ["watch"]) or _VIDEO_ID.fullmatch(video_id)
-    if playlists and playlist_id and playlist_path:
+    if playlist_id and playlist_path:
         if not _PLAYLIST_ID.fullmatch(playlist_id):
             raise commands.CommandError(error)
         return PlaylistLink(playlist_id)

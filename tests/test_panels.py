@@ -1248,6 +1248,7 @@ async def test_reduced_slash_entries_retain_poopenguin_and_original_compare(ctx)
         "leave",
         "fuckoff",
         "tts",
+        "ttslang",
         "previous",
         "pause",
         "next",

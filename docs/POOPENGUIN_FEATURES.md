@@ -86,17 +86,18 @@ continues through the shared application lifecycle.
 | `/playmode` | `!pmode`、`!loop` | 與面板第二排最右邊的按鈕相同，依序切換順序播放、單曲重複、隨機播放 |
 | `/previous`、`/pause`、`/next` | `!prev`、`!pp`、`!mnext` | 操作目前的播放進度 |
 | `/queue`、`/nowplaying` | `!q`、`!np` | 查看待播清單與目前歌曲 |
-| `/add link`、`/search query` | `!addsong`、`!ytsearch` | 貼上影片連結加歌或搜尋 YouTube |
+| `/add link`、`/search query` | `!addsong`、`!ytsearch` | 貼上影片或播放清單連結加歌，或搜尋 YouTube |
 | `/tts [enabled]` | `!readchat` | 切換朗讀，或指定開啟／關閉 |
+| `/ttslang [language]` | `!ttslang`、`!ttsvoice` | 查看語言，或切換為自動、中文、粵語、英文、日文或韓文 |
 | `/stop`、`/leave`、`/fuckoff` | `!st`、`!dc`、`!fo` | 退出通話並清空本次清單 |
 
 每個 slash 指令也可用相同名稱搭配伺服器的文字前綴。操作者需與糞企鵝在同一個語音頻道。若有啟用舊電台 cog，`/radiostop` 可直接停止舊電台或猜歌，`/stop` 也會在沒有同頻道的 YouTube 播放時交給原有的停止流程。
 
 ### 匯入 YouTube 播放清單
 
-用 `!play` 或 `/play` 貼上公開或知道連結即可觀看的播放清單。影片網址帶有 `list=` 時也會讀取該清單。只想播放單支影片時可移除 `list=` 參數。
+用 `!play`、`/play`、`/add` 或控制面板的「加歌」按鈕貼上公開或知道連結即可觀看的播放清單。影片網址帶有 `list=` 時也會讀取該清單。只想播放單支影片時可移除 `list=` 參數。
 
-每次最多讀取清單前 **100 筆**，每個伺服器最多有 **100 首待播歌曲**。企鵝會略過讀得到但無法播放的項目，並依清單原順序補滿剩餘空位。超過上限的歌曲無法加入，回覆會顯示實際加入數量和上限提示。音訊會在輪到歌曲時以串流播放。
+每次最多讀取清單前 **200 筆**，每個伺服器最多有 **200 首待播歌曲**。企鵝會略過讀得到但無法播放的項目，並依清單原順序補滿剩餘空位。超過上限的歌曲無法加入，回覆會顯示實際加入數量和上限提示。音訊會在輪到歌曲時以串流播放。
 
 ### 播放模式
 
@@ -112,4 +113,8 @@ continues through the shared application lifecycle.
 
 面板、指令回覆、搜尋選單、加歌表單與錯誤提示沿用伺服器語言。若有啟用管理模組，管理員可用 `!lang` 切換中英文。未設定時沿用 `bot.ini` 的 `[fun]` 語言設定。切換後可重新開啟 `/control`。
 
-中文朗讀預設使用台灣華語 `zh-TW-HsiaoChenNeural`，切換介面語言不會改變音色。糞企鵝只處理當前語音頻道內建的文字聊天，會把朗讀用的文字送到 Microsoft Edge TTS 合成。朗讀與音樂同時播放，暫停音樂也能繼續朗讀。[/tts 使用的語音服務](https://github.com/rany2/edge-tts)
+每次通話預設使用自動辨識。用 `!ttslang` 搭配 `zh-tw`、`zh-hk`、`en`、`ja`、`ko` 可指定台灣華語、粵語、英文、日文或韓文，用 `!ttslang auto` 可切回自動。切換後收到的訊息會使用新設定。
+
+自動模式依訊息換行分段，再按原順序朗讀。同段內的英文名稱會留在原段。純漢字的段落預設用台灣華語，粵語及全漢字日文可手動指定。每則訊息最多讀取 4,000 個字元。
+
+糞企鵝只處理目前語音頻道內建的文字聊天，會把朗讀用的文字送到 Microsoft Edge TTS 合成。朗讀與音樂同時播放，暫停音樂也能繼續朗讀。[朗讀使用的語音服務](https://github.com/rany2/edge-tts)

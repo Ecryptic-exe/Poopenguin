@@ -143,6 +143,7 @@ class ControlView(VoiceView):
                     "footer",
                     count=len(session.queue),
                     state=tr(language, "on" if session.tts_enabled else "off"),
+                    language=tr(language, f"voice_{session.tts_language}"),
                     mode=self.mode.label,
                 )
             )

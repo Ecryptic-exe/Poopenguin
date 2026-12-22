@@ -64,11 +64,29 @@ _MESSAGES = {
         "已加入 {channel}。\n{notice} 使用 `/tts` 切換。",
     ),
     "notice": (
-        "Mandarin TTS is on. Voice channel chat messages are sent to Microsoft Edge TTS for speech synthesis.",
-        "中文朗讀已開啟，語音頻道的文字聊天會送到 Microsoft Edge TTS 合成。",
+        "TTS is on ({language}). Voice channel chat is sent to Microsoft Edge TTS for speech synthesis.",
+        "朗讀已開啟（{language}）。語音頻道的文字聊天會送到 Microsoft Edge TTS 合成。",
     ),
-    "tts_on": ("Mandarin TTS is on.", "中文朗讀已開啟。"),
-    "tts_off": ("Mandarin TTS is off.", "中文朗讀已關閉。"),
+    "tts_on": ("TTS is on ({language}).", "朗讀已開啟（{language}）。"),
+    "tts_off": ("TTS is off.", "朗讀已關閉。"),
+    "tts_language_set": (
+        "New chat messages will use {language} for TTS.",
+        "接下來的訊息會使用「{language}」朗讀。",
+    ),
+    "tts_language_list": (
+        "Current TTS language is {language}.\nUse `!ttslang` followed by one of {options}.",
+        "目前朗讀語言為「{language}」。\n用 `!ttslang` 搭配 {options} 即可切換。",
+    ),
+    "tts_language_invalid": (
+        "Choose a TTS language from {options}.",
+        "請從 {options} 選擇朗讀語言。",
+    ),
+    "voice_auto": ("Automatic", "自動辨識"),
+    "voice_zh-tw": ("Mandarin (Taiwan)", "台灣華語"),
+    "voice_zh-hk": ("Cantonese", "粵語"),
+    "voice_en": ("English", "英文"),
+    "voice_ja": ("Japanese", "日文"),
+    "voice_ko": ("Korean", "韓文"),
     "left": ("Left the voice channel.", "已退出語音頻道。"),
     "nothing_to_stop": (
         "There is no voice playback to stop.",
@@ -109,11 +127,6 @@ _MESSAGES = {
     "youtube_link": (
         "Paste a YouTube video or playlist link.",
         "請貼上 YouTube 影片或播放清單連結。",
-    ),
-    "link_only": ("Paste a YouTube video link.", "請貼上 YouTube 影片連結。"),
-    "single_link": (
-        "Paste a link to a single YouTube video.",
-        "請貼上單支 YouTube 影片的連結。",
     ),
     "lookup_failed": (
         "Couldn't reach YouTube. Try again later or choose another public video.",
@@ -162,8 +175,8 @@ _MESSAGES = {
     "error": ("Voice control failed. Please try again.", "語音操作失敗，請稍後再試。"),
     "controls": ("Playback", "語音播放"),
     "footer": (
-        "{count} queued · Mandarin TTS {state} · {mode}",
-        "待播 {count} 首 · 中文朗讀{state} · {mode}",
+        "{count} queued · TTS {state} ({language}) · {mode}",
+        "待播 {count} 首 · 朗讀{state}（{language}） · {mode}",
     ),
     "on": ("on", "開啟"),
     "off": ("off", "關閉"),
@@ -177,7 +190,7 @@ _MESSAGES = {
     "add": ("Add", "加歌"),
     "search": ("Search", "搜尋歌曲"),
     "search_title": ("Search YouTube", "搜尋 YouTube"),
-    "link": ("YouTube video link", "YouTube 影片連結"),
+    "link": ("YouTube video or playlist link", "YouTube 影片或播放清單連結"),
     "keywords": ("Search terms", "搜尋關鍵字"),
 }
 

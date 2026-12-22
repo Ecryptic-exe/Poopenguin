@@ -3,10 +3,13 @@
 import asyncio
 import subprocess
 import sys
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing, suppress
+from itertools import groupby
 from queue import Empty, SimpleQueue
 from typing import override
+from unicodedata import name
 
 import aiohttp
 import audioop
@@ -15,7 +18,48 @@ import edge_tts
 
 FRAME_BYTES = 3840  # 20 ms of 48 kHz stereo, signed 16-bit PCM
 SILENCE = bytes(FRAME_BYTES)
-TTS_VOICE = "zh-TW-HsiaoChenNeural"
+DEFAULT_TTS_LANGUAGE = "auto"
+MAX_TTS_MESSAGE_LENGTH = 4000
+MAX_TTS_SECTIONS = 12
+TTS_VOICES = {
+    "auto": "en-US-AvaMultilingualNeural",
+    "zh-tw": "zh-TW-HsiaoChenNeural",
+    "zh-hk": "zh-HK-HiuGaaiNeural",
+    "en": "en-US-AriaNeural",
+    "ja": "ja-JP-NanamiNeural",
+    "ko": "ko-KR-SunHiNeural",
+}
+
+
+def _section_voice(line: str) -> str:
+    scripts = Counter(
+        name(char, "").split(" ", 1)[0] for char in line if char.isalpha()
+    )
+    kana = scripts["HIRAGANA"] + scripts["KATAKANA"]
+    hangul = scripts["HANGUL"]
+    han = scripts["CJK"]
+    if kana and not hangul:
+        return TTS_VOICES["ja"]
+    if hangul and not kana:
+        return TTS_VOICES["ko"]
+    if not scripts or (not kana and not hangul and han * 2 >= scripts.total()):
+        # Shared Han characters can't reliably distinguish Chinese dialects.
+        return TTS_VOICES["zh-tw"]
+    return TTS_VOICES["auto"]
+
+
+def speech_sections(text: str, language: str) -> list[tuple[str, str]]:
+    if language != "auto":
+        return [(TTS_VOICES[language], text)]
+    lines = (line for line in text.splitlines() if line.strip())
+    sections = [
+        (voice, "\n".join(group)) for voice, group in groupby(lines, _section_voice)
+    ]
+    if len(sections) > MAX_TTS_SECTIONS:
+        # Bound the number of separate syntheses for a single chat message.
+        rest = "\n".join(section for _, section in sections[MAX_TTS_SECTIONS - 1 :])
+        sections[MAX_TTS_SECTIONS - 1 :] = [(TTS_VOICES["auto"], rest)]
+    return sections
 
 
 class PCMInput:
@@ -114,23 +158,28 @@ class VoiceMix(discord.AudioSource):
         return audioop.add(music_pcm, audioop.mul(speech_frame, 2, 0.65), 2)
 
 
-def synthesize(text: str, connector: aiohttp.BaseConnector) -> edge_tts.Communicate:
-    return edge_tts.Communicate(
-        text, TTS_VOICE, connector=connector, connect_timeout=5, receive_timeout=8
-    )
+async def synthesize(
+    text: str, connector: aiohttp.BaseConnector, *, language: str
+) -> AsyncGenerator[bytes]:
+    for voice, section in speech_sections(text, language):
+        speech = edge_tts.Communicate(
+            section, voice, connector=connector, connect_timeout=5, receive_timeout=8
+        )
+        async with aclosing(speech.stream()) as stream:
+            async for chunk in stream:
+                if chunk["type"] == "audio" and chunk["data"]:
+                    yield chunk["data"]
 
 
-async def _write_mp3(pipe: asyncio.StreamWriter, speech: edge_tts.Communicate):
+async def _write_mp3(pipe: asyncio.StreamWriter, speech: AsyncGenerator[bytes]):
     try:
         # Limit time to first audio, not total speech duration. A full PCM
         # buffer may legitimately hold the writer while a previous line plays.
-        async with asyncio.timeout(8) as startup, aclosing(speech.stream()) as stream:
-            async for chunk in stream:
-                if chunk["type"] != "audio" or not chunk["data"]:
-                    continue
+        async with asyncio.timeout(8) as startup, aclosing(speech):
+            async for chunk in speech:
                 if startup.when() is not None:
                     startup.reschedule(None)
-                pipe.write(chunk["data"])
+                pipe.write(chunk)
                 await pipe.drain()
     finally:
         pipe.close()
@@ -142,7 +191,7 @@ async def decode_pcm(
     source: str,
     *,
     input_options: tuple[str, ...] = (),
-    speech: edge_tts.Communicate | None = None,
+    speech: AsyncGenerator[bytes] | None = None,
     read_timeout: float = 30,
 ):
     if speech is not None:

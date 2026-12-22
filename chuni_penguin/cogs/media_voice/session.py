@@ -15,7 +15,7 @@ import discord
 from discord.ext import commands
 from edge_tts.exceptions import EdgeTTSException
 
-from .audio import PCMInput, VoiceMix, decode_pcm, synthesize
+from .audio import DEFAULT_TTS_LANGUAGE, PCMInput, VoiceMix, decode_pcm, synthesize
 from .i18n import text
 from .youtube import Stream, Track, resolve_stream
 
@@ -29,7 +29,7 @@ _PLAYBACK_ERRORS = (
     TimeoutError,
 )
 _TTS_ERRORS = (*_PLAYBACK_ERRORS, aiohttp.ClientError, EdgeTTSException)
-MAX_PENDING_TRACKS = 100
+MAX_PENDING_TRACKS = 200
 
 
 class PlaybackMode(StrEnum):
@@ -48,6 +48,7 @@ class QueueEntry:
 class _Speech:
     text: str
     queued_at: float
+    language: str
     task: asyncio.Task[None] | None = None
     ready: PCMInput | None = None
 
@@ -69,6 +70,7 @@ class VoiceSession:
         self.queue: deque[QueueEntry] = deque()
         self.history: deque[QueueEntry] = deque(maxlen=50)
         self.tts_enabled = True
+        self.tts_language = DEFAULT_TTS_LANGUAGE
         self.mode = PlaybackMode.OFF
         self.mix = VoiceMix()
         self._speech_queue: deque[_Speech] = deque()
@@ -354,7 +356,7 @@ class VoiceSession:
             or len(self._speech_queue) >= 11
         ):
             return
-        self._speech_queue.append(_Speech(text, self._loop.time()))
+        self._speech_queue.append(_Speech(text, self._loop.time(), self.tts_language))
         self._pump_speech()
 
     def _pump_speech(self):
@@ -389,7 +391,7 @@ class VoiceSession:
         try:
             if self._tts_connector is None:
                 self._tts_connector = aiohttp.TCPConnector(limit=2, ttl_dns_cache=300)
-            speech = synthesize(line.text, self._tts_connector)
+            speech = synthesize(line.text, self._tts_connector, language=line.language)
             pcm = PCMInput(capacity=150, prebuffer=5, on_ready=ready)
             await decode_pcm(pcm, self.ffmpeg, "pipe:0", speech=speech)
             await pcm.drain()
@@ -417,6 +419,10 @@ class VoiceSession:
         self.tts_enabled = enabled
         if not enabled:
             self.clear_speech()
+        self._changed(self)
+
+    def set_tts_language(self, language: str):
+        self.tts_language = language
         self._changed(self)
 
     async def close(self):
