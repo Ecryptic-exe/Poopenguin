@@ -79,6 +79,38 @@ async def test_help_menu_help_menu_replaces_views_on_one_message(ctx):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
+    ("language", "tts_section", "auto_note"),
+    [
+        ("chinese", "多語朗讀", "預設啟用自動辨識"),
+        ("english", "Multilingual TTS", "starts with automatic detection"),
+    ],
+)
+async def test_voice_help_explains_playlist_and_tts_controls(
+    ctx, monkeypatch, language, tts_section, auto_note
+):
+    monkeypatch.setattr(
+        "chuni_penguin.ui.help_manual.get_manual_language", lambda _ctx: language
+    )
+    ctx.clean_prefix = "?"
+    voice = ctx.bot.get_cog("MediaVoice")
+    view = await show_help_manual(ctx, voice.get_commands())
+    try:
+        home = view.pages[0].description
+        assert "`?help play`" in home and "`?control`" in home
+        assert tts_section in home and "`?help ttslang`" in home
+        pages = {page.title.split("?")[-1]: page for page in view.pages[1:]}
+        for name in ("play", "add"):
+            fields = "\n".join(field.value for field in pages[name].fields)
+            assert "200" in fields and f"`/{name} <" in fields
+        lang = "\n".join(field.value for field in pages["ttslang"].fields)
+        assert auto_note in lang and "`?ttslang auto`" in lang
+        assert all(f"`{code}`" in lang for code in ("zh-tw", "zh-hk", "en", "ja", "ko"))
+    finally:
+        view.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
     "section", ["account", "account_settings", "chart", "tools", "fun", "border"]
 )
 async def test_each_panel_can_return_to_global_menu(ctx, section):

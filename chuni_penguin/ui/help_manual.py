@@ -14,6 +14,22 @@ from .dismiss import dismiss_message
 
 _COMMAND_DESCRIPTIONS_ZH = {
     "menu": "開啟主選單。",
+    "join": "加入你所在的語音頻道，並朗讀該頻道的文字聊天。",
+    "play": "播放 YouTube 影片或播放清單，也可輸入歌名搜尋。",
+    "add": "把 YouTube 影片或播放清單加入待播清單。",
+    "search": "搜尋 YouTube，並從選單挑選影片。",
+    "control": "開啟語音播放控制面板。",
+    "playmode": "切換順序播放、單曲重複和隨機播放。",
+    "previous": "回到實際播放歷史中的上一首。",
+    "next": "跳到下一首。隨機模式會從待播歌曲抽選。",
+    "pause": "暫停或繼續播放音樂。",
+    "queue": "查看目前歌曲與待播清單。",
+    "nowplaying": "查看目前歌曲及播放進度。",
+    "tts": "開啟或關閉語音頻道文字朗讀。",
+    "ttslang": "查看或切換語音頻道的朗讀語言。",
+    "leave": "退出語音頻道並清空本次待播清單。",
+    "stop": "退出語音頻道，或停止舊電台與猜歌。",
+    "fuckoff": "退出語音頻道並清空本次待播清單。",
     "ask": "提出問題，並按隨機成功率給出回答。",
     "pick": "從提供的選項中隨機選擇一個。",
     "rng": "在指定的最小值和最大值之間產生隨機數。",
@@ -128,9 +144,41 @@ _PARAMETER_DESCRIPTIONS_ZH = {
     "difficulty": "譜面難度。",
     "detailed": "是否顯示詳細資料。",
     "command": "要查看說明的指令。",
+    "play query": "YouTube 影片連結、播放清單連結或搜尋關鍵字。",
+    "add link": "YouTube 影片或播放清單連結。",
+    "tts enabled": "填入 true 開啟，或填入 false 關閉。省略時切換開關。",
+    "ttslang language": "填入 auto、zh-tw、zh-hk、en、ja 或 ko。省略時查看目前設定。",
 }
 
 _COMMAND_NOTES = {
+    "join": (
+        "Enter a voice channel before using this command. TTS starts with automatic language detection. Send a message in that voice channel's built-in text chat to hear it.",
+        "請先進入語音頻道。加入後預設啟用自動辨識朗讀。在該語音頻道的內建文字聊天傳訊息，就能聽到朗讀。",
+    ),
+    "play": (
+        "Join a voice channel and paste a public or unlisted YouTube playlist link after `$PREFIXplay`. Links containing `list=` import that playlist. Imports read the first 200 entries, with room for up to 200 pending tracks. The bot warns you when tracks exceed either limit. Enter a song name to see a list of search results.",
+        "先進入語音頻道，再用 `$PREFIXplay <播放清單連結>` 貼上公開或知道連結即可觀看的 YouTube 清單。帶有 `list=` 的影片網址也會匯入清單。每次讀取前 200 筆，最多 200 首待播。超過上限的歌曲無法加入，企鵝會提示。輸入歌名則可從搜尋結果選歌。",
+    ),
+    "add": (
+        "Paste a YouTube video or playlist link. You can also open `$PREFIXcontrol` and use the Add button. Imports read the first 200 entries and fill the remaining space in the 200-track pending queue.",
+        "貼上 YouTube 影片或播放清單連結，也可以在 `$PREFIXcontrol` 裡按「加歌」。每份清單最多讀取前 200 筆，並加入至待播上限 200 首。",
+    ),
+    "control": (
+        "Open the controls while in the bot's voice channel. Use Add to paste a video or playlist link. The playback mode button cycles through in order, repeat one, and shuffle.",
+        "和企鵝在同一個語音頻道時，可以開啟面板。「加歌」接受影片或播放清單連結。播放模式按鈕依序切換順序播放、單曲重複和隨機播放。",
+    ),
+    "playmode": (
+        "Each call starts in order. Run the command again to cycle through repeat one, shuffle, and in order. In shuffle mode, Previous uses playback history and Next draws from the remaining queue.",
+        "每次通話從順序播放開始。再次執行會依序切換單曲重複、隨機播放和順序播放。隨機模式的上一首會回到播放歷史，下一首會從剩餘待播歌曲隨機抽取。",
+    ),
+    "tts": (
+        "Use `$PREFIXtts false` to turn off TTS or `$PREFIXtts true` to turn it on. The bot reads messages from its voice channel's built-in chat using Microsoft Edge TTS. Music can keep playing while it reads. Use `$PREFIXhelp ttslang` for language settings.",
+        "用 `$PREFIXtts false` 關閉朗讀，或用 `$PREFIXtts true` 開啟。企鵝會把目前語音頻道內建文字聊天的訊息交給 Microsoft Edge TTS 合成，朗讀時音樂會繼續播放。語言設定見 `$PREFIXhelp ttslang`。",
+    ),
+    "ttslang": (
+        "Every new call starts with automatic detection. In auto mode, text is read in line order, using the language of each section. Han-only sections use Taiwanese Mandarin. Run `$PREFIXttslang` to check the current setting, `$PREFIXttslang ja` for Japanese, or `$PREFIXttslang auto` to switch back. Manual options include `zh-tw` (Taiwanese Mandarin), `zh-hk` (Cantonese), `en` (English), `ja` (Japanese), and `ko` (Korean). Settings apply to new messages in the current call.",
+        "每次新通話預設啟用自動辨識，依換行分段、按原順序朗讀。只有漢字的段落會用台灣華語。用 `$PREFIXttslang` 查看目前設定，`$PREFIXttslang ja` 切換成日文，或 `$PREFIXttslang auto` 切回自動。手動選項有 `zh-tw` 台灣華語、`zh-hk` 粵語、`en` 英文、`ja` 日文、`ko` 韓文。設定會套用在本次通話接下來的新訊息。",
+    ),
     "vto": (
         "React with 🖕 to vote yes. Voting stays open for three minutes. The bot needs the Moderate Members permission; configure the vote threshold with `$PREFIXsetvote`.",
         "使用 🖕 表示贊成。投票會持續三分鐘。機械人需要「管理成員」權限；使用 `$PREFIXsetvote` 設定所需票數。",
@@ -412,7 +460,9 @@ def _parameter_lines(command: commands.Command, language: str) -> str:
                 f" · 預設值：`{parameter.default}`",
             )
         if language == "chinese":
-            detail = localize_parameter_description(parameter.name, detail, language)
+            detail = _PARAMETER_DESCRIPTIONS_ZH.get(
+                f"{command.qualified_name} {parameter.name}"
+            ) or localize_parameter_description(parameter.name, detail, language)
         if detail:
             line += f" — {detail}"
         lines.append(line)
@@ -587,6 +637,23 @@ def _home_page(
     names = {command.name for command in commands_list}
     bot = ctx.bot
     features = []
+
+    if "play" in names and "control" in names:
+        features.append(
+            t(
+                language,
+                f"**YouTube playback** · Join voice, then use `{prefix}play <YouTube link>` or the Add button in `{prefix}control`. For playlist limits, see `{prefix}help play`.",
+                f"**YouTube 播放** · 進入語音頻道後，用 `{prefix}play <YouTube 連結>` 或 `{prefix}control` 的「加歌」按鈕。清單上限見 `{prefix}help play`。",
+            )
+        )
+    if "join" in names and "ttslang" in names:
+        features.append(
+            t(
+                language,
+                f"**Multilingual TTS** · Use `{prefix}join`, then type in that voice channel's chat. Language detection is automatic. See `{prefix}help ttslang` for manual options.",
+                f"**多語朗讀** · 用 `{prefix}join` 加入後，在該語音頻道的文字聊天打字即可自動辨識語言並朗讀。手動選項見 `{prefix}help ttslang`。",
+            )
+        )
 
     if bot.get_cog("keywords") is not None or "keyword" in names:
         features.append(
