@@ -16,6 +16,11 @@ from chuni_penguin.services.song_details import (
     SongLeaderboard,
     SongScores,
 )
+from chuni_penguin.services.tsaibee_statistics import (
+    ChartStatistics,
+    SongStatistics,
+    StatisticsSource,
+)
 from chuni_penguin.types import (
     Chart as ScoreChart,
 )
@@ -424,23 +429,44 @@ async def test_slow_old_request_cannot_overwrite_a_later_tab():
 
 
 @pytest.mark.asyncio
-async def test_slow_acknowledgment_does_not_reorder_clicks():
-    view, _ = make_view(make_song())
+@pytest.mark.parametrize("slow_statistics", [False, True])
+async def test_slow_acknowledgment_does_not_reorder_clicks(slow_statistics):
+    view, data = make_view(make_song())
+    data.scores = AsyncMock(return_value=SongScores("Test", ()))
     first = interaction()
     entered, release = asyncio.Event(), asyncio.Event()
+    progress_shown = asyncio.Event()
+
+    async def statistics(song_id, difficulty):
+        if slow_statistics:
+            # Hold the result until the panel has displayed its progress edit.
+            await asyncio.wait_for(progress_shown.wait(), timeout=3)
+        row = SongStatistics(120, 987654, (1, 2, 3, 4, 5, 6), aj=2, fc=3)
+        return ChartStatistics(
+            row, StatisticsSource({(difficulty, song_id): row}, "2026-01-01")
+        )
+
+    view.ctx.bot.tsaibee_statistics = SimpleNamespace(chart=statistics)
+    view.message.edit.side_effect = lambda **kwargs: progress_shown.set()
 
     async def delayed_defer():
         entered.set()
         await release.wait()
 
     first.response.defer.side_effect = delayed_defer
-    older = asyncio.create_task(view.transition(first, tab="chart"))
+    older = asyncio.create_task(view.transition(first, tab="scores"))
     await entered.wait()
     await view.transition(interaction(), tab="rating")
     release.set()
     await older
+
     assert view.state.tab == "rating"
-    assert view.message.edit.await_count == 1
+    edits = [call.kwargs["embeds"][0] for call in view.message.edit.await_args_list]
+    assert len(edits) == (2 if slow_statistics else 1)
+    if slow_statistics:
+        assert "成績分佈處理中" in edits[0].description
+    assert "987,654" in edits[-1].fields[0].value
+    data.scores.assert_not_awaited()
 
 
 @pytest.mark.asyncio

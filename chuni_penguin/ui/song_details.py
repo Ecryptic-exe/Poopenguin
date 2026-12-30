@@ -1153,6 +1153,9 @@ class SongDetailsView(PenguinView["PenguinContext"]):
             return
         self.state = state
         await interaction.response.defer()
+        # A newer click may have won while Discord acknowledged this one.
+        if self._expired or revision != self._revision:
+            return
 
         async def show_processing():
             async with self._edit_lock:
