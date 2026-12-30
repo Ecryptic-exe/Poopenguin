@@ -1,141 +1,251 @@
-# CHUNITHM Penguin v2
+# Poopenguin 🐧 糞企鵝
 
-糞企鵝是支援中英文的 Discord 機器人，提供 CHUNITHM 歌曲與成績查詢、統計圖表、社群互動、YouTube 音訊播放與中文朗讀。
+Poopenguin 是一隻支援繁體中文和英文的 Discord 機器人。你可以用它查 CHUNITHM 譜面與成績、抽卡、在語音頻道點歌，或讓它用廣東話讀出聊天訊息。
 
-## YouTube 音訊播放與中文朗讀
+**想把機器人架到自己的伺服器？** 從 [首次安裝](#首次安裝) 開始。只需一個 Discord Bot Token 就能使用基本功能。音樂、語音朗讀和本機 AI 可以之後再設定。
 
-先完成 [語音安裝與權限設定](docs/GITHUB_SETUP.md#語音環境)，再進入 Discord 語音頻道。
+**伺服器已經有機器人？** 在 Discord 輸入 `/menu`，或直接看 [玩家入門](#玩家入門) 和 [音樂與語音朗讀](#音樂與語音朗讀)。
 
-1. 用 `/play` 貼 YouTube 影片連結，或輸入歌名從選單挑選。糞企鵝會自動加入通話，後續點歌會排入清單。只想開啟朗讀時可直接用 `/join`。
-2. 用 `/control` 開啟兩排按鈕。第二排最右邊顯示目前模式，按一下就會切換，依序為 **順序播放（預設）→ 單曲重複 → 隨機播放 → 順序播放**。也可用 `/playmode`、`!pmode` 或 `!loop`。
-3. 在同一個語音頻道的文字聊天打字，糞企鵝會一邊播歌一邊朗讀。朗讀預設開啟，文字會送至 Microsoft Edge TTS 合成。用 `/tts` 切換開關。
-4. 用 `/leave`、`/stop` 或 `/fuckoff` 退出並清空本次播放清單。
+[啟動與驗收](#啟動與驗收) · [選用模組](#選用模組) · [本機 AI](#本機-ai) · [常見問題](#常見問題) · [備份與更新](#備份與更新)
 
-面板和回覆沿用伺服器的中英文設定。朗讀預設按段落自動辨識語言，可用 `/ttslang` 或 `!ttslang` 手動切換。詳見 [語音指令、別名與播放規則](docs/POOPENGUIN_FEATURES.md#語音播放與中文朗讀)。
+## 首次安裝
 
-## 專案資訊
+以下以 Windows PowerShell 為例。也可以在 PyCharm 的 Terminal 選用 PowerShell。請用有權管理目標 Discord 伺服器的帳號操作。
 
-目前可執行本機版本，**已用既有 `.env` Token 登入並保持 Gateway 連線**。2026-10-19 23:37 更新：已補上一般選歌的成績分佈資料取得流程，按可信 Chunirec ID 抓公開統計，使用 C 完整視圖與 24 小時快取。原三來源 Account、`/chart`／`/score` 八項選單及 Poopenguin 獨立資料夾保留。完整 **698 項測試通過**，另實測三張非範例譜面的真正資料／產圖／PNG 附件。新程序 **16532**、21 模組、Gateway、資料庫及 **834 筆社群資料**正常。14 個斜線入口、原 Compare、資料及 ID 關聯保留。[分佈功能與實測](docs/SCORE_DISTRIBUTION.md)。
+### 1. 建立 Discord 機器人
 
-實際逐層內容／按鈕／選單／動態規則見 [Account／Song 介面清單](docs/EMBED_UX_PROPOSAL.md)。評價寫入、匿名範圍與維護見 [玩家評價說明](docs/CHART_REVIEWS.md)，社群資料操作與回退見 [譜面資料庫說明](docs/ANNOTATION_DATABASE.md)。真人來源／視覺驗收與 Chunilib 線上登入限制見 DELIVERY.md。
+1. 開啟 [Discord Developer Portal](https://discord.com/developers/applications)，按 **New Application**，輸入名稱並建立應用程式。已有應用程式可以直接選取。
+2. 進入 **Bot → Privileged Gateway Intents**，開啟 **Message Content Intent** 並儲存。Poopenguin 會向 Discord 要求這項權限，以便讀取文字指令和待朗讀訊息。
+3. 在 **Installation** 啟用 **Guild Install**，將 **Install Link** 設為 **Discord Provided Link**。在 **Default Install Settings → Guild Install** 勾選 `bot` 和 `applications.commands`，再依下表選擇 Bot 權限並儲存。
+4. 複製 **Install Link**，在瀏覽器開啟，選 **Add to Server**，選取伺服器並授權。確認成員名單中出現機器人。此時顯示離線是正常的。
 
-從 GitHub 下載後請先看 [新環境安裝](docs/GITHUB_SETUP.md)。儲存庫不含 Token、玩家資料庫或本機執行紀錄，設定需使用自己的 `.env`。
+| 用途 | Bot 需要的頻道權限 |
+| --- | --- |
+| 指令與互動面板 | 檢視頻道、傳送訊息、嵌入連結、讀取訊息歷史紀錄 |
+| 成績圖與附件 | 附加檔案 |
+| 播歌與朗讀 | 連線、說話，並允許機器人讀取語音頻道內的文字聊天 |
 
-## 啟動
+基本功能不需要授予 Bot **Administrator**。若頻道有個別權限設定，也請在該頻道確認。可參考 [Discord 官方安裝指南](https://docs.discord.com/developers/quick-start/getting-started) 和 [Message Content Intent 說明](https://docs.discord.com/developers/events/gateway#message-content-intent)。
 
-2026-10-16 22:18 修正：同首歌曲的一般／WORLD’S END 版本整合為一張卡，特殊版本由難度選單切換；`gengaozo` 不再跳出四個資料庫 ID。原歌曲／譜面關聯保留，600 項完整測試通過。
+### 2. 安裝工具並下載專案
 
-使用 Python 3.14 與 uv，於此目錄執行：
+已安裝 [Git](https://git-scm.com/install/windows) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/) 可以跳過這兩行。uv 會管理 Python 和專案套件。
+
+```powershell
+winget install --id Git.Git --exact --source winget
+winget install --id astral-sh.uv --exact
+```
+
+重開終端機，在想放置專案的目錄執行以下指令。若已下載 ZIP，請先解壓縮，直接進入含有 `launcher.py` 和 `pyproject.toml` 的資料夾，跳過這兩行。
+
+```powershell
+git clone https://github.com/Ecryptic-exe/Poopenguin.git
+Set-Location Poopenguin
+```
+
+**後續指令都在專案根目錄執行。** 使用 uv 安裝 [Python 3.14](https://docs.astral.sh/uv/guides/install-python/) 和鎖定版本的套件，包含成績圖表所需的 `rating` 套件。
+
+```powershell
+uv python install 3.14
+uv sync --locked --no-dev --extra rating --python 3.14
+```
+
+### 3. 填入 Token 並選擇介面語言
+
+以下指令會從 [bot.example.ini](bot.example.ini) 和 [.env.example](.env.example) 建立缺少的設定檔，保留已有的內容。
+
+```powershell
+if (-not (Test-Path -LiteralPath 'bot.ini')) { Copy-Item -LiteralPath 'bot.example.ini' -Destination 'bot.ini' }
+if (-not (Test-Path -LiteralPath '.env')) { Copy-Item -LiteralPath '.env.example' -Destination '.env' }
+notepad .env
+```
+
+回到 Developer Portal 的 **Bot → Token**。新機器人可按 **Reset Token** 取得 Token。已有可用 Token 就沿用，重設會令舊 Token 立即失效。
+
+在 `.env` 找到 `TOKEN=`，把等號右側換成剛取得的 Bot Token 並儲存。只貼上 Token 本身，省略 `Bot` 前綴。Application ID 和 Client Secret 都不能用來登入 Bot。
+
+```dotenv
+TOKEN=請換成你的機器人Token
+```
+
+> **保護你的 Token**　請勿上傳 `.env`、`bot.ini`、`data/` 或公開含有憑證的截圖。若 Token 外洩，立即在 Developer Portal 重設，更新 `.env` 後重啟。
+
+預設文字指令前綴為 `!`，介面預設為英文。想用繁體中文，請用 `notepad bot.ini` 開啟設定檔，在檔案末尾加入以下兩行。已有 `[fun]` 時，只需修改該區的 `language`。`[bot]` 的 `token` 保持空白即可。
+
+```ini
+[fun]
+language = chinese
+```
+
+改回英文用 `language = english`。要更換文字指令前綴，可在 `.env` 設定 `BOT_PREFIX`。下文範例都使用 `!`。
+
+### 4. 建立曲庫並離線檢查
+
+**只有全新安裝才執行這兩行。** 第一行會在 `data/penguin.sqlite3` 建立本機曲庫，第二行匯入隨專案提供的社群譜面標註。已有資料庫請跳過，改看 [備份與更新](#備份與更新)。
+
+```powershell
+uv run --no-sync python -X utf8 -m penguin init
+uv run --no-sync python -X utf8 -m penguin import-annotations --apply
+```
+
+接著檢查預設模組能否載入。
+
+```powershell
+uv run --no-sync python -X utf8 -m penguin check
+```
+
+在 `reports/startup.json` 看到 `"complete": true` 和 `"network_attempts": 0` 就代表離線檢查通過。這項檢查使用暫存資料庫，正式資料庫、Token 和選用模組仍需在啟動時確認。
+
+## 啟動與驗收
+
+每次啟動只需在專案根目錄執行這一行。請保留 `--env-file .env`，啟動程式才會讀取剛才的設定。
+
+> **沿用舊 Bot 的使用者請留意**　正常啟動會更新這個 Discord 應用程式的全域斜線指令。若只想確認 Token 有效，請先用 [常見問題](#常見問題) 中的 `discord-check`。
+
+```powershell
+uv run --no-sync python -X utf8 launcher.py --env-file .env
+```
+
+1. 在終端機確認出現 `Logged in as`，且 Discord 中的機器人已上線。
+2. 正常啟動會自動同步全域斜線指令。看到 `Synced … slash commands globally on startup` 後，在伺服器輸入 `/menu`，確認可以打開主選單。
+3. 輸入 `/chart` 並搜尋一首歌，測試曲庫。再輸入 `!help`，確認文字指令也能收到回覆。
+
+運行期間請保持終端機開啟。按 `Ctrl+C` 停止。修改設定後，等原本的程序結束再啟動一次，以免機器人回覆兩次。
+
+## 玩家入門
+
+| 我想做什麼 | 在 Discord 操作 |
+| --- | --- |
+| 看功能與指令說明 | `/menu` 開啟主選單，`/help` 查閱說明 |
+| 查歌、看譜面或成績分佈 | `/chart` 搜尋歌名，再從歌曲卡選擇難度與功能 |
+| 綁定帳號、同步或匯入成績 | `/account` 選擇資料來源，依面板提示操作 |
+| 查個人成績 | `/score` 搜尋歌曲，或在 `/account` 的「個人紀錄」查看來源成績 |
+| 看國際版 Best 50 | `/account` → NET → 個人紀錄 → Best 50，包含 Best 30 和 New 20 |
+| 算 Rating、定數或容錯 | `/tools` 選擇計算工具 |
+| 抽卡、抽籤或讓企鵝幫忙選 | `/gacha`、`/rng`、`/pick`、`/ask` |
+
+第一次查個人成績時，在 `/account` 選 **NET** 依提示登入，或選 **Chunirec** 後指定 `jp2`／`jp` 並連結帳號。使用 **Chunilib** 的玩家可從 [Chunilib](https://chuni.tsaibee.org/) 取得 player-data JSON，再透過面板私人上傳。
+
+請使用私人表單提交登入資料，勿貼在公開頻道。`.env` 的 `CHUNIREC_PLAYER_TOKEN` 僅供架設者測試連線，玩家直接在 Discord 連結帳號即可。更多操作見 [互動面板](docs/INTERACTION_PANELS.md)、[玩家評價](docs/CHART_REVIEWS.md) 和 [成績分佈](docs/SCORE_DISTRIBUTION.md)。
+
+## 音樂與語音朗讀
+
+語音模組 `media_voice` 預設啟用。請在執行 Bot 的電腦安裝 FFmpeg 來解碼音訊。YouTube 播放還需要 [Deno](https://docs.deno.com/runtime/getting_started/installation/) 供 [yt-dlp 解析影片](https://github.com/yt-dlp/yt-dlp/wiki/EJS#deno)。
+
+```powershell
+winget install --id Gyan.FFmpeg --exact
+winget install --id DenoLand.Deno --exact
+```
+
+重開終端機或 PyCharm，確認 `ffmpeg -version` 和 `deno --version` 都能顯示版本，再啟動 Bot。
+
+1. 先加入 Discord 語音頻道，輸入 `/join` 讓企鵝加入。**朗讀預設開啟，文字會送往 Microsoft Edge TTS 合成。** 不想朗讀時可立即輸入 `!tts false`。
+2. 想聽廣東話，輸入 **`!ttslang zh-hk`**，或在 `/ttslang` 選「粵語」。打開 **同一個語音頻道內建的文字聊天**，傳送「今日食咩好？」試聽。
+3. 在 `/play` 輸入 YouTube 連結或歌名。用 `/control` 控制播放、`/queue` 看清單、`/playmode` 切換順序、單曲重複或隨機播放。
+4. 用 `/leave` 或 `/stop` 退出語音並清空本次清單。
+
+`!tts true` 重新開啟朗讀。`!ttslang` 查看目前語言，`!ttslang auto` 恢復自動辨識。也可指定 `zh-tw`、`en`、`ja` 或 `ko`。每次新通話都從自動辨識開始。
+
+**介面語言和朗讀語言分開設定。** `/play` 等語音指令的說明和選項跟隨 Discord 用戶端語言。面板和回覆優先使用伺服器的語言設定，未指定時沿用 `bot.ini`。更換朗讀聲音不會改變介面。
+
+## 選用模組
+
+在 `.env` **修改原有的 `BOT_COGS_EXTRA=` 那一行**，用半形逗號分隔需要的模組，儲存後重啟。下例同時啟用進階成績指令和伺服器管理。
+
+```dotenv
+BOT_COGS_EXTRA=chunithm.best_plays,poopenguin.admin_cog
+```
+
+| 模組 | 啟用後可使用 |
+| --- | --- |
+| `chunithm.best_plays` | `/best50`、`!b50` 和支援版本選擇的 `/b30` |
+| `poopenguin.admin_cog` | 伺服器管理員用 `!lang` 或 `/lang` 切換中英文，另有自動反應與管理設定 |
+| `poopenguin.messages_cog` | 關鍵字自動回覆、重複訊息、回應提及，以及已設定的自動管理規則 |
+| `poopenguin.ai_cog` | `/chat`、`/chatreset`，需先設定下方的本機模型 |
+| `poopenguin.vote_cog` | 投票禁言和投票設定 |
+| `poopenguin.feed_cog` | 追蹤 Bluesky 帳號並自動發文到指定頻道 |
+| `poopenguin.scripture_cog` | 辨識聊天中的經文引述 |
+
+每個設定鍵只寫一次。`BOT_COGS_EXTRA` 有值時會取代 `bot.ini` 的 `[cogs] extra`。若同時列入 `BOT_COGS_DISABLED`，停用優先。使用 `[cogs] enabled` 白名單時，記得納入需要的預設模組，例如 `media_voice`。
+
+`/copypasta` 和 `/keyword` 預設可用。模板和關鍵字會在同一隻 Bot 加入的伺服器之間共用，只有伺服器管理員可以修改。若要讓關鍵字自動觸發回覆，再啟用 `poopenguin.messages_cog`。更多設定見 [Poopenguin 功能清單](docs/POOPENGUIN_FEATURES.md)。
+
+**Best 30 與 Mate+**　先連結 NET 帳號。`/b30` 會用 NET 最佳成績重算 Best 30，`version` 欄位會提示可選版本，留空採用最新收錄版本，目前為 TSAIBEE 日本版 Mate+。也可用 `!mateplusb30` 或 `!mpb30` 指定 Mate+。只有曲目 ID、曲名和難度都符合的成績會計入，圖上的 Rating 為 30 格的平均值。
+
+## 本機 AI
+
+想讓企鵝聊天或看圖，可以在同一台電腦使用 Bionic／LM Studio。一般查歌、播放和朗讀不需要安裝模型。
+
+1. **手動開啟 Bionic**，下載文字模型 Qwen3-8B 和視覺模型 Qwen3-VL-4B-Instruct，確認本機 API 的連接埠與模型 ID。
+2. 依下例修改 `.env` 的對應欄位。若先前已啟用其他模組，請把 `poopenguin.ai_cog` 加到原本的清單。範例中的 `1234` 和模型 ID 請換成你電腦上實際使用的值。
+
+```dotenv
+BOT_COGS_EXTRA=poopenguin.ai_cog
+LM_STUDIO_BASE_URL=http://127.0.0.1:1234/v1
+LM_STUDIO_MODEL=qwen/qwen3-8b
+LM_STUDIO_VISION_MODEL=qwen3-vl-4b-instruct
+BIONIC_PRELOAD=1
+```
+
+- **Windows 預載模式**　`BIONIC_PRELOAD=1` 會在啟動 Bot 時透過 `lms.exe` 檢查已開啟的 Bionic，視需要啟動本機 API 並載入缺少的模型。它不會開啟桌面程式或下載模型。Bionic 未開啟時會跳過預載，Bot 仍會啟動。
+- **手動模式**　將 `BIONIC_PRELOAD` 留空或設為 `0`，自行啟動本機 API 並載入模型。若手上的版本沒有 `BIONIC_PRELOAD` 選項，也可用這個方式。請保留網址結尾的 `/v1`，只使用本機位址。
+- **想直接 @ 企鵝聊天**　將同一行改為 `BOT_COGS_EXTRA=poopenguin.ai_cog,poopenguin.messages_cog`，並保留其他需要的模組。只使用 `/chat` 時可單獨啟用 AI。
+
+重啟後先用 `/chat` 傳一句文字，再用同一指令的 `image` 欄位附上一張小圖和問題。文字與圖片會交給設定的本機模型處理。同一頻道共用對話脈絡，`/chatreset` 會清除整個頻道的 AI 對話記憶。
+
+## 常見問題
+
+| 現象 | 先檢查這些地方 |
+| --- | --- |
+| 找不到 `uv`、`git` 或 `launcher.py` | 安裝後重開終端機。用 `Get-Location` 和 `Get-ChildItem -Force` 確認目前資料夾包含 `launcher.py`、`bot.ini` 與 `.env`。 |
+| `Cannot load Discord token` 或 Discord 拒絕登入 | 確認檔名是 `.env`，沒有多出 `.txt`。檢查 `TOKEN` 有值、沒有重複的設定鍵，且啟動時有帶 `--env-file .env`。 |
+| 出現 `Message Content Intent not enabled` 或 `4014` | 到 Developer Portal 的 **Bot** 開啟 **Message Content Intent**，儲存後重啟。 |
+| `!play` 可用，卻看不到 `/play` | 確認啟動時同步成功，再檢查「伺服器設定 → 整合」的[指令權限](https://support-apps.discord.com/hc/en-us/articles/26501869403159-Command-Permissions)和使用者在該頻道的「使用應用程式指令」權限。 |
+| 能進語音頻道但沒有聲音 | 檢查 Bot 有「說話」權限且未被伺服器靜音。確認啟動 Bot 的終端機找到 FFmpeg。只有播放失敗時再檢查 Deno，只有朗讀失敗時確認使用語音頻道內建的文字聊天。 |
+| 找不到 `/b50` 或 `/b30` | 預設從 `/account` → 個人紀錄 → Best 50 進入。要用 `/best50` 或 `/b30`，請啟用 `chunithm.best_plays` 再重啟。 |
+| AI 回覆「個腦剛剛滑咗落海」 | 確認本機 API 正在執行、連接埠和文字模型 ID 一致，並查看終端機是否有載入失敗或逾時訊息。 |
+| AI 回覆「睇唔到」圖片 | 確認視覺模型已載入且 ID 相符。先用一張不超過 10 MiB 的 PNG、JPEG、WebP 或 GIF 測試。 |
+
+**只想測試 Discord 登入**，可先停止 Bot，再執行下方指令。它會用暫存資料庫連到 Discord，確認 Gateway 連線後自行結束，不會發訊或更新遠端指令。結果在 `reports/discord-live.json`。
+
+```powershell
+uv run --no-sync python -X utf8 -m penguin discord-check --env-file .env --gateway
+```
+
+**要測試 Chunirec 讀取**，在 `.env` 填入你本人的 `CHUNIREC_PLAYER_TOKEN`，並將 `CHUNIREC_REGION` 設為 `jp2` 或 `jp`。這項檢查不會綁定 Discord 帳號。
+
+```powershell
+uv run --no-sync python -X utf8 -m penguin source-check --env-file .env
+```
+
+**要檢查本機 AI**，在 Bionic 啟動 API 後執行以下兩行。第一行列出 API 可用的模型 ID，第二行列出實際載入的模型。連接埠若有變更，請一併修改。
+
+```powershell
+(Invoke-RestMethod 'http://127.0.0.1:1234/v1/models').data.id
+& "$env:USERPROFILE\.lmstudio\bin\lms.exe" ps
+```
+
+**要排查指令同步**，Bot 擁有者可用 `!cog status` 檢查模組、`!treediff` 比對指令。確定所需模組都載入後，才用 `!treesync` 手動同步。自動和手動同步都會更新整份全域指令清單，已停用模組的指令會一併移除。
+
+## 備份與更新
+
+按 `Ctrl+C` 停止 Bot。備份 `.env`、`bot.ini` 和 `data/` 中的資料庫與 `poopenguin/` 設定。若有 `data/.vault.key`，請另行安全保存，還原 Chunirec 憑證時需要同一把金鑰。資料庫可能含有 NET Cookie，請限制原檔與備份的存取權限。
+
+**用 Git 安裝** 的使用者先執行 `git status`。確認本機修改已妥善保存、工作目錄乾淨，再執行以下指令。
+
+```powershell
+git pull --ff-only
+```
+
+**用 ZIP 安裝** 的使用者請解壓新版到新資料夾，將原有 `.env`、`bot.ini` 和 `data/` 一起複製過去，進入新專案目錄。
+
+兩種方式都要對照新版 `.env.example` 補上需要的欄位，然後更新套件並檢查。若原先還有其他 `--extra` 選項，請一併保留。
 
 ```powershell
 uv sync --locked --no-dev --extra rating --python 3.14
 uv run --no-sync python -X utf8 -m penguin check
 ```
 
-初次建置的 `data/penguin.sqlite3` 含 2,288 首歌曲、8,312 張譜面，目前持續沿用既有資料。全新安裝才執行以下命令；檔案已存在時會拒絕覆寫：
+若版本涉及資料庫調整，請先閱讀 [資料庫備份與升級](docs/ANNOTATION_DATABASE.md) 和 [遷移說明](docs/MIGRATION.md)。確認資料已就緒後，依照 [啟動與驗收](#啟動與驗收) 重新上線。
 
-```powershell
-uv run --no-sync python -X utf8 -m penguin init
-```
-
-全新安裝請複製 `bot.example.ini` 為 `bot.ini`，並參照 `.env.example` 建立自己的 `.env`，填入 `TOKEN`。已有設定時保留原檔。使用以下指令啟動機器人。
-
-```powershell
-uv run --no-sync python -X utf8 launcher.py --env-file .env
-```
-
-`.env.example` 列出實際支援的選項：文字前綴、明確啟用／停用模組、Kamaitachi 憑證、本機 LM Studio 與唯讀測試參數。留白沿用 `bot.ini`，修改後重新啟動；不展開 `${...}` 或執行任何內容，也不從 `.env` 更換資料庫位置。未知欄位不套用。
-
-正常啟動會在資料庫與 extension 載入完成、命令樹通過安全檢查後，將目前全域 slash command tree 同步到 Discord 一次。載入不完整、資料庫未就緒或 Discord 拒絕同步時，Bot 會記錄原因並繼續啟動；owner 仍可使用 `!treesync` 手動同步。被設定停用的模組不會出現在本機命令樹，因此同步時其舊遠端指令會一併移除。2026-10-15 曾依使用者要求把全域入口由 29 精簡為 13；2026-10-19 再依最新要求加入 `/score`，當時共 **14 個**。歷史紀錄見 `reports/command-registration-20261019.json`。Bot 需要 Message Content Intent 支援文字指令；選配管理功能另需其原伺服器權限與設定。
-
-Bot Ready 後會在 log 印出登入帳號，並每 10 秒輪替遊戲狀態文字；第一則會使用 `bot.ini` 設定的預設 prefix。
-
-本次既有 Token 的 Message Content Intent 已通過實際連線，**不需要額外 Windows／管理員權限**。依使用者後續要求，正常 Bot 已保持背景運行供測試；下面的有界連線工具則會在檢查後自行斷線。
-
-## 唯讀連線驗證
-
-```powershell
-uv run --no-sync python -X utf8 -m penguin discord-check --env-file .env --gateway
-```
-
-這個工具使用暫存資料庫，載入完整預設模組後驗證官方 Bot API 和 Gateway READY，隨即關閉；封鎖發訊、遠端指令更新、使用者事件回呼及玩家來源請求。檢查報告在 `reports/discord-live.json`。可以設定 `TEST_GUILD_ID` 指定要讀取指令清單的伺服器；未設定且 Bot 僅加入一個伺服器時，只讀取該伺服器的指令清單，並不假定它是測試環境。該報告的舊指令數是歷史快照；目前註冊及實際背景程序狀態見 `reports/command-registration-20261019.json` 與 `reports/select-ui-runtime-20261019.json`。
-
-若需要驗證你本人的 Chunirec 讀取，在 `.env` 填入選填的 `CHUNIREC_PLAYER_TOKEN` 與官方支援的 `CHUNIREC_REGION=jp2` 或 `jp`，執行：
-
-```powershell
-uv run --no-sync python -X utf8 -m penguin source-check --env-file .env
-```
-
-此工具只讀本人 profile／records 並回報筆數，沒有保存成績或綁定 Discord 用戶。缺少 Token 時明確回報 `not_configured` 並以失敗狀態結束；目前即為此狀態。日常玩家綁定使用 `/account` 的「連結帳號」私人表單，不需要把每位玩家憑證放進伺服器 `.env`。
-
-## 關聯式面板
-
-使用 `/menu` 開啟主選單；主資料頁提供帳號狀態與同步／連結，Song 保留單曲脈絡，計算另開面板。一般操作在同一則公開訊息更新，敏感操作私人處理。Poopenguin 指令與既有面板保留。完整路徑見 [面板說明](docs/INTERACTION_PANELS.md)。
-
-B50 會依原歌曲 ID 補齊公開曲繪快取，首次可能需等候下載；後續重用快取。未新增必要環境參數，仍使用既有 `.env`。
-
-## 入口與功能路徑
-
-| 入口 | 行為 |
-|---|---|
-| `/menu` | 主資料、Song、Poopenguin、計算工具四個分類 |
-| `/help` | 指令說明及使用手冊 |
-| `/account` | 帳號狀態與動態登入／連結／同步／匯入；紀錄選單開啟 B50、最近遊玩及來源成績，設定另有按鈕 |
-| `/chart [query]` | 共用歌曲卡，初始為視譜；八項功能使用選單切換 |
-| `/score [query]` | 同一套歌曲卡，初始為個人成績；保留查詢自動完成 |
-| `/tools` | Rating、定數、目標 Rating、容錯、餡蜜計算 |
-| `/compare [user] [kamaitachi]` | 原版 A：查看最近成績訊息對應的最佳成績；也保留回覆訊息的 `!compare` 與 **View your score** |
-| `/permissions` | 原管理者權限入口 |
-| `/join`、`/play`、`/control` | 加入語音頻道、播放 YouTube 音訊及開啟播放面板 |
-| `/playmode`、`/tts` | 切換播放模式與中文朗讀 |
-
-同步、登入／登出、分享、別名及視譜透過 Embed 操作，詳見 [操作路徑](docs/INTERACTION_PANELS.md)。歌曲卡只留關閉按鈕，選單保留視譜、分數、評價／社群評價、譜面詳情（原概覽）、成績分佈、容錯／失分、別名、找錯歌。其餘單曲入口暫時移除。一般選單及結果公開，憑證、匯入及確認刪除使用私人回應；已保存的分享設定仍受尊重。
-
-Account 來源選單固定 **NET、Chunirec、Chunilib**。Chunirec 選中後再選 jp2／jp；Chunilib 顯示 [首頁](https://chuni.tsaibee.org/) 連結與私人 player-data JSON 上傳。Kamaitachi 不再列入 Account 選單，原比較及後端資料相容保留。
-
-Chunilib idx 與 A ID 屬不同命名空間，匯入來源 ID 保留。尚未對應曲庫的資料可從 **主資料 → 來源成績** 查詢，不會以曲名或相同數值建立永久關聯，也不套用其他來源的定數。
-
-Kamaitachi 帳號綁定需配置 A 原有 client 設定並顯式啟用 `chunithm.kamaitachi`。它不是 Chunirec 或 Chunilib 的替代認證；第一階段不必啟用。
-
-## B 功能與安全設定
-
-預設載入 `/ask`、`/pick`、`/rng`、`/rcg`、`/gacha`、`/copypasta`（文字別名 `cp`）、`/keyword` 及其原有子指令／互動。文字模板與關鍵字從新的空資料開始，抽卡使用原預設卡池；舊資料沒有自動複製或覆寫。
-
-所有非 CHUNITHM 的 B 功能與支援模組集中在 `chuni_penguin/cogs/poopenguin/`，原 `legacy_b` import／設定名稱仍相容；持久資料仍位於 `data/poopenguin/`。修改跨伺服器共用的模板與關鍵字需要在伺服器內具備 Administrator 權限，卡池修改需 Bot owner。查詢與一般使用保持開放。JSON 寫入保留前一版 `.bak` 並原子替換，損壞資料會拒絕覆寫。
-
-下列模組預設關閉，只有管理者明確設定 `[cogs] extra` 後才載入：
-
-```ini
-[cogs]
-# 範例；請只填入確實要啟用的模組。
-extra = poopenguin.messages_cog, poopenguin.vote_cog, poopenguin.admin_cog
-```
-
-- `scripture_cog` 使用原佩麗卡經文索引辨識聊天中的引文。啟用 `poopenguin.scripture_cog`，譯本、頻道及比對設定見 [Poopenguin 功能清單](docs/POOPENGUIN_FEATURES.md)。
-- `messages_cog`：關鍵字自動回應、重複訊息、指定頻道自動反應。已移除訊息內容日誌，文字指令不會重複觸發。
-- `vote_cog`、`admin_cog`：保留 vto／setvote、autoreact／autoban／setperms／lang；管理設定仍需原必要權限。B 原 `!sync` 管理入口已移除，統一使用 A 的 owner `!treesync`，避免與成績同步混淆。
-- `feed_cog`：Bluesky 追蹤與自動發訊，設定仍限 Manage Server；沒有預設追蹤帳號。
-- `ai_cog`：原 LM Studio 功能。需另設定 `LM_STUDIO_BASE_URL`（只接受 loopback）與 `LM_STUDIO_MODEL`；沒有 OpenAI API 呼叫，未啟用時不傳送訊息給模型。
-
-可供挑選的功能見 [Poopenguin 功能清單](docs/POOPENGUIN_FEATURES.md)；原盤點與處置見 [B 功能對照](docs/B_FEATURES.md)。
-
-## 統計、標籤與後續 C 接點
-
-成績分佈會依所選譜面的可信 Chunirec ID 按需取得公開統計，沿用 C 原 `ChartService`、數值引擎與完整視圖產圖，快取 24 小時。頁面標示來源、實際擷取時間、樣本及模型限制；隨附的 12 份快照僅作有日期標註的離線備用。切換難度保持在分佈頁；缺資料會如實提示。[使用方式與實測](docs/SCORE_DISTRIBUTION.md)。
-
-社群標籤已掛到 834 張實際譜面；兩個額外未編號原列保留來源原文而不啟用，詳見 [資料整合說明](docs/DATA_INTEGRATION.md)。v3 沒有已產生的語義結果，UI 不顯示空白欄位，也不觸發 LLM 補造分析。
-
-後續 C 可讀取 A 原 `personal_bests`、具來源名稱的 `v2_player_sources` 與已審核標籤。新的推薦或玩家能力模型未實作，原 Rating 推薦亦未當作新系統啟用。
-
-## 隱私、備份與驗證
-
-玩家指令及可切換成績的 `/chart` 使用 ephemeral；敏感 guild 文字指令會要求改用 slash／私訊。Chunirec Token 加密後儲存，金鑰位於 `data/.vault.key`；請限制整個 data 目錄的作業系統權限，備份資料庫時另行保存金鑰。A 的 NET Cookie 沿用原本機儲存，仍需相同目錄權限保護。錯誤輸出不含原始 HTTP URL、Token 或 SQL 參數。
-
-沒有遷移或修改舊專案玩家資料。正式資料遷移前必須離線備份、驗證並準備復原，見 [遷移邊界](docs/MIGRATION.md)。
-
-```powershell
-uv sync --no-dev --group test --extra rating
-uv run --no-sync python -X utf8 -m pytest tests -q
-```
-
-驗證結果及尚待操作項目見 [交付報告](DELIVERY.md)；工作紀錄見 [PLAN.md](PLAN.md) 和 [ISSUES.md](ISSUES.md)。
+更多資料可參閱 [安裝細節](docs/GITHUB_SETUP.md)、[資料來源](docs/SOURCES.md)、[專案授權](LICENSE) 和 [Poopenguin 授權](LICENSES/Poopenguin-MIT.txt)。

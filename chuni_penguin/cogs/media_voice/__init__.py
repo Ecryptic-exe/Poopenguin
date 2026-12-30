@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001, RUF002
 """YouTube playback and TTS for Poopenguin's voice channels."""
 
 import asyncio
@@ -18,6 +17,7 @@ from discord.ext import commands
 from chuni_penguin.context import PenguinContext, PenguinGuildContext
 
 from .audio import MAX_TTS_MESSAGE_LENGTH, TTS_VOICES
+from .i18n import VoiceTranslator
 from .i18n import text as tr
 from .session import MAX_PENDING_TRACKS, QueueEntry, VoiceSession
 from .transport import MediaVoiceClient, VoiceEncryptionTimeout
@@ -414,7 +414,7 @@ class MediaVoice(
     @commands.hybrid_command(name="join", aliases=["j"])
     @commands.guild_only()
     async def join(self, ctx: PenguinGuildContext):
-        """Join your voice channel and read its chat aloud. 加入你所在的語音頻道，並朗讀該頻道的文字聊天。"""
+        """Join your voice channel and read its chat aloud."""
         await ctx.defer()
         async with self._locks[ctx.guild.id]:
             session = await self._join_locked(
@@ -431,34 +431,30 @@ class MediaVoice(
         )
 
     @commands.hybrid_command(name="play", aliases=["p"])
-    @app_commands.describe(
-        query="YouTube video, playlist link, or search terms / YouTube 影片、播放清單連結或搜尋關鍵字"
-    )
+    @app_commands.describe(query="YouTube video link, playlist link, or search terms")
     @commands.guild_only()
     async def play(self, ctx: PenguinGuildContext, *, query: str):
-        """Play a YouTube video, playlist, or search result. 播放 YouTube 影片、播放清單或搜尋結果。"""
+        """Play a YouTube video, playlist, or search result."""
         await self._request(ctx, query, "play")
 
     @commands.hybrid_command(name="add", aliases=["addsong"])
-    @app_commands.describe(
-        link="YouTube video or playlist link / YouTube 影片或播放清單連結"
-    )
+    @app_commands.describe(link="YouTube video or playlist link")
     @commands.guild_only()
     async def add(self, ctx: PenguinGuildContext, *, link: str):
-        """Queue a YouTube video or playlist. 把 YouTube 影片或播放清單加入待播清單。"""
+        """Queue a YouTube video or playlist."""
         await self._request(ctx, link, "add")
 
     @commands.hybrid_command(name="search", aliases=["ytsearch"])
-    @app_commands.describe(query="Search terms / 搜尋關鍵字")
+    @app_commands.describe(query="Song title or search terms")
     @commands.guild_only()
     async def search(self, ctx: PenguinGuildContext, *, query: str):
-        """Search YouTube and pick a track. 搜尋 YouTube 並從清單選歌。"""
+        """Search YouTube and pick a track."""
         await self._request(ctx, query, "search")
 
     @commands.hybrid_command(name="control", aliases=["ctl"])
     @commands.guild_only()
     async def control(self, ctx: PenguinGuildContext):
-        """Open the playback controls. 開啟兩排按鈕的語音播放面板。"""
+        """Open the playback controls."""
         session = self.require_session(ctx.author)
         panel = ControlView(self, session)
         self._panels[session].add(panel)
@@ -475,31 +471,31 @@ class MediaVoice(
     @commands.hybrid_command(name="previous", aliases=["prev"])
     @commands.guild_only()
     async def previous(self, ctx: PenguinGuildContext):
-        """Play the previous track. 切換到上一首。"""
+        """Play the previous track."""
         await ctx.send(self.require_session(ctx.author).previous())
 
     @commands.hybrid_command(name="pause", aliases=["pp"])
     @commands.guild_only()
     async def pause(self, ctx: PenguinGuildContext):
-        """Pause or resume music. 切換音樂的暫停與播放。"""
+        """Pause or resume music."""
         await ctx.send(self.require_session(ctx.author).toggle_pause())
 
     @commands.hybrid_command(name="next", aliases=["mnext"])
     @commands.guild_only()
     async def next_track(self, ctx: PenguinGuildContext):
-        """Skip to the next track. 跳到下一首。"""
+        """Skip to the next track."""
         await ctx.send(self.require_session(ctx.author).skip())
 
     @commands.hybrid_command(name="playmode", aliases=["pmode", "loop"])
     @commands.guild_only()
     async def playmode(self, ctx: PenguinGuildContext):
-        """Cycle through in order, repeat one, and shuffle. 切換順序播放、單曲重複和隨機播放。"""
+        """Cycle through in order, repeat one, and shuffle."""
         await ctx.send(self.require_session(ctx.author).cycle_mode())
 
     @commands.hybrid_command(name="queue", aliases=["q"])
     @commands.guild_only()
     async def queue(self, ctx: PenguinGuildContext):
-        """Show the queue. 顯示待播歌曲。"""
+        """Show the queue."""
         await ctx.send(
             embed=queue_embed(self.require_session(ctx.author)),
             allowed_mentions=NO_MENTIONS,
@@ -508,18 +504,18 @@ class MediaVoice(
     @commands.hybrid_command(name="nowplaying", aliases=["np"])
     @commands.guild_only()
     async def now(self, ctx: PenguinGuildContext):
-        """Show the current track and progress. 顯示目前的歌曲及播放進度。"""
+        """Show the current track and progress."""
         await ctx.send(
             now_playing(self.require_session(ctx.author)), allowed_mentions=NO_MENTIONS
         )
 
     @commands.hybrid_command(name="tts", aliases=["readchat"])
     @app_commands.describe(
-        enabled="Enable TTS or omit to toggle / 是否開啟朗讀，省略時切換開關"
+        enabled="Choose whether to enable TTS or leave blank to toggle it"
     )
     @commands.guild_only()
     async def tts(self, ctx: PenguinGuildContext, *, enabled: bool | None = None):
-        """Turn chat TTS on or off. 開關這個語音頻道的文字朗讀。"""
+        """Turn chat TTS on or off."""
         session = self.require_session(ctx.author)
         session.set_tts(enabled=not session.tts_enabled if enabled is None else enabled)
         await ctx.send(
@@ -534,18 +530,20 @@ class MediaVoice(
     @app_commands.choices(
         language=[
             app_commands.Choice(
-                name=f"{tr('english', f'voice_{code}')} / {tr('chinese', f'voice_{code}')}",
+                name=app_commands.locale_str(
+                    tr("english", f"voice_{code}"), media_voice_code=code
+                ),
                 value=code,
             )
             for code in TTS_VOICES
         ]
     )
     @app_commands.describe(
-        language="TTS language or automatic detection / 朗讀語言或自動辨識"
+        language="Choose a language or automatic detection, or leave blank to see the current setting"
     )
     @commands.guild_only()
     async def ttslang(self, ctx: PenguinGuildContext, *, language: str | None = None):
-        """Show or set the voice channel's TTS language. 查看或切換朗讀語言。"""
+        """Show or set the voice channel's TTS language."""
         session = self.require_session(ctx.author)
         options = ", ".join(f"`{code}`" for code in TTS_VOICES)
         if language is None:
@@ -579,18 +577,18 @@ class MediaVoice(
     @commands.hybrid_command(name="leave", aliases=["dc"])
     @commands.guild_only()
     async def leave(self, ctx: PenguinGuildContext):
-        """Leave the voice channel. 退出語音頻道。"""
+        """Leave the voice channel."""
         await self._leave(ctx)
 
     @commands.hybrid_command(name="fuckoff", aliases=["fo"])
     @commands.guild_only()
     async def fuckoff(self, ctx: PenguinGuildContext):
-        """Leave the voice channel. 退出語音頻道。"""
+        """Leave the voice channel."""
         await self._leave(ctx)
 
     @commands.hybrid_command(name="stop", aliases=["st"])
     async def stop(self, ctx: PenguinContext):
-        """Leave voice or stop radio or the guessing game. 退出語音頻道，或停止正在進行的電台與猜歌。"""
+        """Leave voice or stop radio or the guessing game."""
         member = ctx.author
         if isinstance(member, discord.Member):
             await ctx.defer()
@@ -684,3 +682,10 @@ class MediaVoice(
 
 async def setup(bot: ChuniBot):
     await bot.add_cog(MediaVoice(bot))
+    if bot.tree.translator is None:
+        await bot.tree.set_translator(VoiceTranslator())
+
+
+async def teardown(bot: ChuniBot):
+    if isinstance(bot.tree.translator, VoiceTranslator):
+        await bot.tree.set_translator(None)

@@ -496,6 +496,7 @@ def render_b30(
     user_config: "UserConfig | None" = None,
     uncross_verse: bool = False,
     theme: Literal["xverse", "xversex", "default"] = "default",
+    rating_title: str | None = None,
     output_format: str = "PNG",
     output_params: dict[str, Any] | None = None,
 ):
@@ -526,7 +527,8 @@ def render_b30(
     b30_image = _render_b30_template(
         record_slots,
         new_record_slots if new_records is not None else None,
-        rating_title="RATING" if new_records is not None else "NAIVE RATING",
+        rating_title=rating_title
+        or ("RATING" if new_records is not None else "NAIVE RATING"),
         uncross_verse=uncross_verse,
         bg_path=bg_path,
         logo_path=logo_path,

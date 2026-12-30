@@ -8,7 +8,7 @@ import random
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Literal, Optional
+from typing import TYPE_CHECKING, Any, Literal, Optional, cast
 
 import discord
 from discord import Interaction, app_commands
@@ -30,8 +30,16 @@ from chuni_penguin.converters import (
 )
 from chuni_penguin.database import UserConfig
 from chuni_penguin.logging import logged_app_command, logged_prefix_command
+from chuni_penguin.providers.chunilib_snapshot import ChunilibSnapshotProvider
+from chuni_penguin.providers.registry import ProviderError
 from chuni_penguin.renderers.b50 import render_b30
 from chuni_penguin.renderers.b50_ongeki import render_b30 as render_b30_ongeki
+from chuni_penguin.services.catalog_b30 import (
+    B30_SIZE,
+    B30_VERSIONS,
+    CATALOG_DIR,
+    rank_catalog_scores,
+)
 from chuni_penguin.services.jackets import JacketCache
 from chuni_penguin.types import (
     ClearLamp,
@@ -69,6 +77,10 @@ class BestPlaysCog(commands.Cog, name="BestPlays"):
         self.database = bot.services.database
         self._random = random.Random()
         self.jacket_cache = JacketCache()
+        self._b30_catalogs = {
+            version: ChunilibSnapshotProvider(CATALOG_DIR / version, version)
+            for version in B30_VERSIONS
+        }
 
     async def _prepare_jackets(self, records):
         cache = getattr(self, "jacket_cache", None)
@@ -358,6 +370,32 @@ class BestPlaysCog(commands.Cog, name="BestPlays"):
                 ctx.author.id, "chunithm-uncross-verse"
             )
 
+        await self._send_best_plays_image(
+            ctx,
+            profile,
+            records,
+            heading=heading,
+            image_type="b50",
+            record_slots=record_slots,
+            new_records=new_records,
+            new_record_slots=new_record_slots,
+            current_rating=current_rating,
+            user_config=user_config,
+            uncross_verse=uncross_verse,
+            theme=theme,
+        )
+
+    async def _send_best_plays_image(
+        self,
+        ctx: PenguinContext,
+        profile: Profile,
+        records: list[PersonalBest],
+        *,
+        heading: str,
+        image_type: str,
+        new_records: list[PersonalBest] | None = None,
+        **render_options: Any,
+    ):
         await self._prepare_jackets([*records, *(new_records or ())])
         async with AsyncTemporaryFile() as f:
             await asyncio.to_thread(
@@ -365,13 +403,8 @@ class BestPlaysCog(commands.Cog, name="BestPlays"):
                 player_name=profile.username,
                 output=f,
                 records=records,
-                record_slots=record_slots,
                 new_records=new_records,
-                new_record_slots=new_record_slots,
-                current_rating=current_rating,
-                user_config=user_config,
-                uncross_verse=uncross_verse,
-                theme=theme,
+                **render_options,
             )
 
             generation_timestamp = datetime.now(UTC).strftime("%Y-%m-%d_%H-%M-%S")
@@ -381,9 +414,98 @@ class BestPlaysCog(commands.Cog, name="BestPlays"):
                 files=[
                     discord.File(
                         f,
-                        filename=f"chuni-penguin-b50-{profile.username}-{generation_timestamp}.png",
+                        filename=f"chuni-penguin-{image_type}-{profile.username}-{generation_timestamp}.png",
                     )
                 ],
+            )
+
+    @app_commands.command(
+        name="b30", description="Generate a Best 30 from your NET scores"
+    )
+    @app_commands.allowed_installs(guilds=True, users=True)
+    @app_commands.describe(version="Chart catalog version (defaults to the latest)")
+    @app_commands.checks.cooldown(3, 120, key=lambda i: i.user.id)
+    @logged_app_command
+    async def b30_slash(
+        self, interaction: Interaction["ChuniBot"], version: str | None = None
+    ):
+        ctx = await PenguinContext.from_interaction(interaction)
+        if version is None:
+            await self._catalog_b30(ctx, next(iter(B30_VERSIONS)))
+            return
+
+        query = version.strip().casefold()
+        for key, label in B30_VERSIONS.items():
+            if query in (key, label.casefold()):
+                await self._catalog_b30(ctx, key)
+                return
+
+        msg = ui_text(ctx, "Choose a supported catalog version from the suggestions.")
+        raise commands.BadArgument(msg)
+
+    @b30_slash.autocomplete("version")
+    async def b30_version_autocomplete(
+        self, _interaction: Interaction["ChuniBot"], current: str
+    ):
+        query = current.strip().casefold()
+        return [
+            app_commands.Choice(name=label, value=key)
+            for key, label in B30_VERSIONS.items()
+            if query in key or query in label.casefold()
+        ][:25]
+
+    @commands.command(name="mateplusb30", aliases=["mpb30"])
+    @commands.cooldown(3, 120, commands.BucketType.user)
+    @logged_prefix_command
+    async def mateplusb30(self, ctx: PenguinContext):
+        """Recalculate your NET Best 30 using Japanese Mate+ chart constants."""
+        await self._catalog_b30(ctx, "mateplus")
+
+    async def _catalog_b30(self, ctx: PenguinContext, version: str):
+        if not ctx.bot_permissions.attach_files:
+            raise commands.BotMissingPermissions(["attach_files"])
+
+        label = B30_VERSIONS[version]
+        provider = self._b30_catalogs[version]
+        async with ctx.typing():
+            try:
+                await provider.start()
+                catalog = await provider.read_catalog()
+            except (OSError, ValueError, ProviderError) as error:
+                msg = ui_text(ctx, "The local {0} catalog is unavailable.", label)
+                raise commands.CommandError(msg) from error
+
+            async with self.accounts.network(ctx, chunithm_net=True) as client:
+                net = cast("ChunithmNetAdapter", client)
+                profile = await net.get_profile()
+                pbs = await net.get_all_personal_bests(validate_pages=True)
+
+            records = rank_catalog_scores(pbs, catalog)
+            if not records:
+                await ctx.respond_or_edit(
+                    ui_text(ctx, "No NET scores matched the {0} catalog.", label)
+                )
+                return
+
+            name = discord.utils.escape_markdown(
+                discord.utils.escape_mentions(profile.username), ignore_links=False
+            )
+            heading = ui_text(
+                ctx,
+                "**{0} Best 30** · {1}\nNET scores recalculated with TSAIBEE {0} constants ({2}).",
+                label,
+                name,
+                catalog.provenance.data_version,
+            )
+            await self._send_best_plays_image(
+                ctx,
+                profile,
+                records,
+                heading=heading,
+                image_type=f"{version}-b30",
+                record_slots=B30_SIZE,
+                rating_title=f"{label.upper()} B30",
+                user_config=ctx.user_config,
             )
 
     @flags.command("best50", aliases=["best30", "b30", "b50"])

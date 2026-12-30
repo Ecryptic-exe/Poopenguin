@@ -90,6 +90,10 @@ _TRADITIONAL_CHINESE = {
     "You're missing a quote somewhere. Perhaps you're using the wrong kind of quote (`\"` vs `”`)?": '有一個引號沒有配對。請確認使用的是正確的引號（`"` 或 `”`）。',
     "No matching songs were found.": "找不到符合的曲目。",
     "No scores found.": "找不到成績。",
+    "Choose a supported catalog version from the suggestions.": "請從提示選單選擇支援的曲庫版本。",
+    "The local {0} catalog is unavailable.": "目前無法讀取本機的 {0} 曲庫。",
+    "No NET scores matched the {0} catalog.": "找不到能與 {0} 曲庫配對的 NET 成績。",
+    "**{0} Best 30** · {1}\nNET scores recalculated with TSAIBEE {0} constants ({2}).": "**{0} Best 30** · {1}\n使用 TSAIBEE {0} 定數 ({2}) 重算 NET 成績。",
     "沒有找到符合的曲目。": "找不到符合的曲目。",
     "請選擇要查看的曲目：": "請選擇要查看的曲目：",
 }

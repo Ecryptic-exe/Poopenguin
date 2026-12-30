@@ -13,6 +13,7 @@ ENV_KEYS = frozenset(
         "BOT_PREFIX",
         "BOT_COGS_EXTRA",
         "BOT_COGS_DISABLED",
+        "BIONIC_PRELOAD",
         "KAMAITACHI_CLIENT_ID",
         "KAMAITACHI_CLIENT_SECRET",
         "KAMAITACHI_API_KEY",

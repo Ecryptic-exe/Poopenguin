@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "region": "japan",
+  "game_version": "mateplus",
+  "data_version": "20261210v2",
+  "created_at": "2026-12-22T01:06:21.321255+00:00",
+  "hashes": {
+    "idx.json": "c63277e340311ad32a90a8f793561ca48343ca0c1389d166e6557da12c8e4171",
+    "constant.json": "43c21b87436e0e27abe03e2b19796404afb93950b866ea0c69a337bd658fc1a8",
+    "version.json": "e67f1551a12dc35e3d71c111acabccb1ca9c24bf9d87941fa2d3883d7cfcd08e"
+  },
+  "sources": [
+    {
+      "file": "idx.json",
+      "sha256": "c63277e340311ad32a90a8f793561ca48343ca0c1389d166e6557da12c8e4171",
+      "url": "https://chuni.tsaibee.org/data/idx.json",
+      "mode": "offline_import"
+    },
+    {
+      "file": "constant.json",
+      "sha256": "43c21b87436e0e27abe03e2b19796404afb93950b866ea0c69a337bd658fc1a8",
+      "url": "https://chuni.tsaibee.org/data/song-const/mateplus.json",
+      "mode": "offline_import"
+    },
+    {
+      "file": "version.json",
+      "sha256": "e67f1551a12dc35e3d71c111acabccb1ca9c24bf9d87941fa2d3883d7cfcd08e",
+      "url": "https://chuni.tsaibee.org/data/version.json",
+      "mode": "offline_import"
+    }
+  ]
+}

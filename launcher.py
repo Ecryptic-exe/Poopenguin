@@ -17,6 +17,11 @@ from types import FrameType
 import aiohttp
 import discord
 
+from chuni_penguin.application.bionic import (
+    BionicError,
+    ai_enabled,
+    prepare_bionic,
+)
 from chuni_penguin.application.credentials import (
     LOCAL_AI_KEYS,
     TokenConfigError,
@@ -81,6 +86,26 @@ async def startup(*, env_file: Path | None = None):
         for key in LOCAL_AI_KEYS:
             if value := values.get(key):
                 os.environ[key] = value
+        if values.get("BIONIC_PRELOAD") == "1" and ai_enabled(settings.cogs):
+            try:
+                # Prepare once, before the AI cog reads its module-level settings.
+                os.environ["LM_STUDIO_BASE_URL"] = await prepare_bionic(
+                    os.environ.get("LM_STUDIO_BASE_URL", ""),
+                    os.environ.get("LM_STUDIO_MODEL", ""),
+                    os.environ.get("LM_STUDIO_VISION_MODEL", "qwen3-vl-4b-instruct"),
+                )
+            except (
+                BionicError,
+                OSError,
+                aiohttp.ClientError,
+                ValueError,
+            ) as exc:
+                logger.warning(
+                    "Model preload failed. The bot will start, but AI chat may be unavailable.",
+                    reason=str(exc)
+                    if isinstance(exc, BionicError)
+                    else type(exc).__name__,
+                )
         with use_config(settings):
             await run_bot(settings, token)
     except discord.LoginFailure:

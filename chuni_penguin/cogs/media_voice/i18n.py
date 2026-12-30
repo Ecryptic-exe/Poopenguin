@@ -1,5 +1,9 @@
 # ruff: noqa: RUF001
-"""Voice UI strings. Follow the bot's guild override and configured fallback."""
+"""Discord localizes the command picker. Voice replies use the guild language."""
+
+import discord
+from discord import app_commands
+from discord.app_commands import TranslationContextLocation as Location
 
 from chuni_penguin.utils.chunithm_i18n import get_chunithm_language
 from chuni_penguin.utils.localization import t
@@ -199,3 +203,101 @@ def text(source: object, key: str, **values: object) -> str:
     """Translate the template before substituting titles and other user data."""
     language = source if isinstance(source, str) else get_chunithm_language(source)
     return t(language, *_MESSAGES[key]).format(**values)
+
+
+# The English defaults come from the hybrid commands. Each pair is zh-TW, zh-CN.
+_COMMANDS = {
+    "join": ("加入你的語音頻道並朗讀文字聊天。", "加入你的语音频道并朗读文字聊天。"),
+    "play": (
+        "播放 YouTube 影片或播放清單，也可輸入歌名搜尋。",
+        "播放 YouTube 视频或播放列表，也可输入歌名搜索。",
+    ),
+    "add": (
+        "將 YouTube 影片或播放清單加入待播清單。",
+        "将 YouTube 视频或播放列表加入待播队列。",
+    ),
+    "search": ("搜尋 YouTube 並從結果中選歌。", "搜索 YouTube 并从结果中选歌。"),
+    "control": ("開啟播放控制面板。", "打开播放控制面板。"),
+    "previous": ("播放上一首。", "播放上一首。"),
+    "pause": ("暫停或繼續播放音樂。", "暂停或继续播放音乐。"),
+    "next": ("跳到下一首。", "跳到下一首。"),
+    "playmode": (
+        "切換順序播放、單曲重複和隨機播放。",
+        "切换顺序播放、单曲循环和随机播放。",
+    ),
+    "queue": ("查看待播清單。", "查看待播队列。"),
+    "nowplaying": ("查看目前播放的歌曲和進度。", "查看当前播放的歌曲和进度。"),
+    "tts": ("開啟或關閉語音頻道的文字朗讀。", "开启或关闭语音频道的文字朗读。"),
+    "ttslang": ("查看或切換朗讀語言。", "查看或切换朗读语言。"),
+    "leave": ("退出語音頻道。", "退出语音频道。"),
+    "stop": ("退出語音頻道，或停止電台與猜歌。", "退出语音频道，或停止电台与猜歌。"),
+}
+_COMMANDS["fuckoff"] = _COMMANDS["leave"]
+
+_OPTION_NAMES = {
+    ("play", "query"): ("連結或關鍵字", "链接或关键词"),
+    ("add", "link"): ("連結", "链接"),
+    ("search", "query"): ("關鍵字", "关键词"),
+    ("tts", "enabled"): ("開啟朗讀", "开启朗读"),
+    ("ttslang", "language"): ("語言", "语言"),
+}
+_OPTION_DESCRIPTIONS = {
+    ("play", "query"): (
+        "YouTube 影片連結、播放清單連結或搜尋關鍵字",
+        "YouTube 视频链接、播放列表链接或搜索关键词",
+    ),
+    ("add", "link"): ("YouTube 影片或播放清單連結", "YouTube 视频或播放列表链接"),
+    ("search", "query"): ("輸入要搜尋的歌名或關鍵字", "输入要搜索的歌名或关键词"),
+    ("tts", "enabled"): (
+        "選擇是否開啟朗讀，留空即可切換",
+        "选择是否开启朗读，留空即可切换",
+    ),
+    ("ttslang", "language"): (
+        "選擇朗讀語言或自動辨識，留空可查看目前設定",
+        "选择朗读语言或自动识别，留空可查看当前设置",
+    ),
+}
+_VOICES_CN = {
+    "auto": "自动识别",
+    "zh-tw": "台湾普通话",
+    "zh-hk": "粤语",
+    "en": "英语",
+    "ja": "日语",
+    "ko": "韩语",
+}
+
+
+class VoiceTranslator(app_commands.Translator):
+    """Translate only this extension's metadata, never input or track titles."""
+
+    async def translate(self, string, locale, context):
+        if locale not in (discord.Locale.taiwan_chinese, discord.Locale.chinese):
+            return None
+        location, data = context.location, context.data
+        if location is Location.choice_name:
+            # Discord supplies the choice without its parent command.
+            code = string.extras.get("media_voice_code")
+            if code not in _VOICES_CN:
+                return None
+            return (
+                _VOICES_CN[code]
+                if locale is discord.Locale.chinese
+                else text("chinese", f"voice_{code}")
+            )
+        if location is Location.command_description and data.module == __package__:
+            labels = _COMMANDS.get(data.name)
+        elif (
+            location in (Location.parameter_name, Location.parameter_description)
+            and data.command.module == __package__
+        ):
+            table = (
+                _OPTION_NAMES
+                if location is Location.parameter_name
+                else _OPTION_DESCRIPTIONS
+            )
+            labels = table.get((data.command.name, data.name))
+        else:
+            return None
+        if labels is None:
+            return None
+        return labels[0] if locale is discord.Locale.taiwan_chinese else labels[1]

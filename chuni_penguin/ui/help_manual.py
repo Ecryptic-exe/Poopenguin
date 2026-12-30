@@ -97,6 +97,8 @@ _COMMAND_DESCRIPTIONS_ZH = {
     "courses": "查看 CHUNITHM 課題曲資訊。",
     "jacket": "查看 CHUNITHM 歌曲封面。",
     "best50": "查看 Rating 前 50 名成績。",
+    "b30": "使用指定版本的譜面定數重算你的 NET Best 30。預設使用最新版本。",
+    "mateplusb30": "使用日本版 Mate+ 定數重算你的 NET Best 30。",
     "top": "查看指定等級的最佳成績。",
     "login": "連結 CHUNITHM-NET 帳號。",
     "logout": "登出 CHUNITHM-NET 帳號。",
