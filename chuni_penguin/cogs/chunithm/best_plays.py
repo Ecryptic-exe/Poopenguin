@@ -38,6 +38,7 @@ from chuni_penguin.services.catalog_b30 import (
     B30_SIZE,
     B30_VERSIONS,
     CATALOG_DIR,
+    LATEST_JP_VERSION,
     rank_catalog_scores,
 )
 from chuni_penguin.services.jackets import JacketCache
@@ -431,7 +432,7 @@ class BestPlaysCog(commands.Cog, name="BestPlays"):
     ):
         ctx = await PenguinContext.from_interaction(interaction)
         if version is None:
-            await self._catalog_b30(ctx, next(iter(B30_VERSIONS)))
+            await self._catalog_b30(ctx)
             return
 
         query = version.strip().casefold()
@@ -461,7 +462,13 @@ class BestPlaysCog(commands.Cog, name="BestPlays"):
         """Recalculate your NET Best 30 using Japanese Mate+ chart constants."""
         await self._catalog_b30(ctx, "mateplus")
 
-    async def _catalog_b30(self, ctx: PenguinContext, version: str):
+    async def _catalog_b30(
+        self,
+        ctx: PenguinContext,
+        version: str = LATEST_JP_VERSION,
+        *,
+        all30: bool = False,
+    ):
         if not ctx.bot_permissions.attach_files:
             raise commands.BotMissingPermissions(["attach_files"])
 
@@ -490,21 +497,33 @@ class BestPlaysCog(commands.Cog, name="BestPlays"):
             name = discord.utils.escape_markdown(
                 discord.utils.escape_mentions(profile.username), ignore_links=False
             )
-            heading = ui_text(
-                ctx,
-                "**{0} Best 30** · {1}\nNET scores recalculated with TSAIBEE {0} constants ({2}).",
-                label,
-                name,
-                catalog.provenance.data_version,
-            )
+            if all30:
+                heading = ui_text(
+                    ctx,
+                    "**{0}** · 日服 {1}\n新舊曲合併排名 · {2}/30 張譜面\n定數來源：TSAIBEE {3}",
+                    name,
+                    label,
+                    len(records),
+                    catalog.provenance.data_version,
+                )
+            else:
+                heading = ui_text(
+                    ctx,
+                    "**{0} Best 30** · {1}\nNET scores recalculated with TSAIBEE {0} constants ({2}).",
+                    label,
+                    name,
+                    catalog.provenance.data_version,
+                )
             await self._send_best_plays_image(
                 ctx,
                 profile,
                 records,
                 heading=heading,
-                image_type=f"{version}-b30",
+                image_type=f"{version}-all30" if all30 else f"{version}-b30",
                 record_slots=B30_SIZE,
-                rating_title=f"{label.upper()} B30",
+                rating_title=(
+                    f"JP {label.upper()} ALL 30" if all30 else f"{label.upper()} B30"
+                ),
                 user_config=ctx.user_config,
             )
 

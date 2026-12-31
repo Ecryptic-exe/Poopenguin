@@ -121,8 +121,11 @@ uv run --no-sync python -X utf8 launcher.py --env-file .env
 | 綁定帳號、同步或匯入成績 | `/account` 選擇資料來源，依面板提示操作 |
 | 查個人成績 | `/score` 搜尋歌曲，或在 `/account` 的「個人紀錄」查看來源成績 |
 | 看國際版 Best 50 | `/account` → NET → 個人紀錄 → Best 50，包含 Best 30 和 New 20 |
+| 看日服 All 30 | `/account` → CHUNITHM-NET → 個人紀錄 → All 30，合併新舊曲取單曲 Rating 最高的 30 張譜面 |
 | 算 Rating、定數或容錯 | `/tools` 選擇計算工具 |
 | 抽卡、抽籤或讓企鵝幫忙選 | `/gacha`、`/rng`、`/pick`、`/ask` |
+
+**All 30** 預設可用。連結 NET 後，機器人會讀取你的全部最佳成績，按最新收錄的日服譜面定數（目前為 Mate+）重算。只計入曲目 ID、曲名、難度都符合且有定數的譜面。圖上的 Rating 以 30 格計算，未滿 30 張的空格按 0 分計。結果會標示使用的曲庫版本，並沿用 Best 50 的隱私設定。
 
 第一次查個人成績時，在 `/account` 選 **NET** 依提示登入，或選 **Chunirec** 後指定 `jp2`／`jp` 並連結帳號。使用 **Chunilib** 的玩家可從 [Chunilib](https://chuni.tsaibee.org/) 取得 player-data JSON，再透過面板私人上傳。
 
@@ -170,7 +173,7 @@ BOT_COGS_EXTRA=chunithm.best_plays,poopenguin.admin_cog
 
 `/copypasta` 和 `/keyword` 預設可用。模板和關鍵字會在同一隻 Bot 加入的伺服器之間共用，只有伺服器管理員可以修改。若要讓關鍵字自動觸發回覆，再啟用 `poopenguin.messages_cog`。更多設定見 [Poopenguin 功能清單](docs/POOPENGUIN_FEATURES.md)。
 
-**Best 30 與 Mate+**　先連結 NET 帳號。`/b30` 會用 NET 最佳成績重算 Best 30，`version` 欄位會提示可選版本，留空採用最新收錄版本，目前為 TSAIBEE 日本版 Mate+。也可用 `!mateplusb30` 或 `!mpb30` 指定 Mate+。只有曲目 ID、曲名和難度都符合的成績會計入，圖上的 Rating 為 30 格的平均值。
+**指定曲庫版本**　啟用 `chunithm.best_plays` 後，`/b30` 的 `version` 欄位會提示可選版本，留空和面板的 All 30 採用相同曲庫。也可用 `!mateplusb30` 或 `!mpb30` 指定 TSAIBEE 日本版 Mate+。
 
 ## 本機 AI
 

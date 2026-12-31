@@ -491,6 +491,7 @@ async def test_form_inventory_matches_real_commands_and_layout_limits(ctx):
         "chart",
         "score",
         "b50",
+        "all30",
         "recent",
         "compare",
         "tools",
@@ -1023,11 +1024,14 @@ async def test_data_landing_shows_accounts_and_direct_controls_without_cross_lin
         item.action for item in view.children if getattr(item, "row", None) == 0
     } == {"run_sync", "account_settings"}
     menu = next(item for item in view.children if isinstance(item, PanelMenu))
-    assert {item.value for item in menu.options} == {
+    assert [item.value for item in menu.options] == [
         "b50",
+        "all30",
         "recent",
         "source_scores",
-    }
+    ]
+    assert menu.options[1].label == "All 30"
+    assert "日服" in menu.options[1].description
     assert all("IP" not in getattr(item, "label", "") for item in view.children)
     assert_rows(view)
 
@@ -1039,6 +1043,7 @@ async def test_category_menus_stay_separate_and_song_contains_only_single_song_a
     for section in (
         "account",
         "b50",
+        "all30",
         "recent",
         "chart",
         "score",

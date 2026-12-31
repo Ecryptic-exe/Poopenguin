@@ -15,6 +15,7 @@ from sqlalchemy.orm import joinedload
 from chuni_penguin.database import Chart
 from chuni_penguin.logging import logger
 from chuni_penguin.privacy import private_score_response
+from chuni_penguin.services.catalog_b30 import B30_VERSIONS, LATEST_JP_VERSION
 from chuni_penguin.services.player_sources import SourceError
 from chuni_penguin.utils.chunithm_i18n import ui_text
 
@@ -26,6 +27,7 @@ SECTIONS = (
     ("chart", "歌曲／譜面"),
     ("score", "我的成績"),
     ("b50", "Best 50"),
+    ("all30", "All 30"),
     ("recent", "最近遊玩"),
     ("source_scores", "來源成績"),
     ("compare", "成績比較"),
@@ -39,6 +41,7 @@ SECTIONS = (
     ("fun", "娛樂工具"),
 )
 SOURCES = ACCOUNT_SOURCES
+PERSONAL_RECORDS = ("b50", "all30", "recent", "source_scores")
 FORM_COMMANDS = {
     "find": (
         "篩選譜面",
@@ -431,9 +434,7 @@ def group_for(section):
         "run_sync",
         "link",
         "link_source",
-        "b50",
-        "recent",
-        "source_scores",
+        *PERSONAL_RECORDS,
         "account_settings",
         "account_refresh",
         "token",
@@ -459,10 +460,11 @@ class PanelMenu(discord.ui.Select):
     def __init__(self, ctx, *, row=4):
         self.ctx = ctx
         options = []
-        section = session_for(ctx).route.section
+        route = session_for(ctx).route
+        section = route.section
         group = group_for(section)
         related = {
-            "net": ("b50", "recent", "source_scores"),
+            "net": PERSONAL_RECORDS,
             "song": ("chart", "find", "tags"),
             "fun": ("fun", "ask", "pick", "rng", "rcg", "gacha"),
             "tools": ("tools", "calculate", "const", "rating", "border", "anmitsu"),
@@ -474,15 +476,22 @@ class PanelMenu(discord.ui.Select):
         }
         options.extend(
             discord.SelectOption(
-                label=ui_text(ctx, labels.get(key, "匯入 Chunilib JSON")), value=key
+                label=ui_text(ctx, labels.get(key, "匯入 Chunilib JSON")),
+                value=key,
+                description=(
+                    ui_text(
+                        ctx,
+                        "日服 {0} 定數 · 新舊曲合併取前 30 名",
+                        B30_VERSIONS[LATEST_JP_VERSION],
+                    )
+                    if key == "all30"
+                    else None
+                ),
             )
             for key in related
             if key != section or group == "fun"
-            if not (
-                group == "net"
-                and key == "recent"
-                and session_for(ctx).route.source not in ("net", "kamaitachi")
-            )
+            if key != "all30" or route.source == "net"
+            if key != "recent" or route.source in ("net", "kamaitachi")
         )
         if group == "net" and section != "account" and row != 1:
             options.insert(
@@ -609,7 +618,8 @@ class PanelButton(discord.ui.Button):
 class SourceSelect(discord.ui.Select):
     def __init__(self, ctx):
         self.ctx = ctx
-        source = session_for(ctx).route.source
+        route = session_for(ctx).route
+        source = route.source
         state = getattr(ctx, "_account_state", None)
         super().__init__(
             placeholder=ui_text(ctx, "選擇成績來源"),
@@ -633,7 +643,7 @@ class SourceSelect(discord.ui.Select):
                     else None,
                 )
                 for label, value in SOURCES
-                if session_for(ctx).route.section != "recent" or value == "net"
+                if route.section not in ("recent", "all30") or value == "net"
             ],
         )
 
@@ -789,15 +799,7 @@ class PanelView(PenguinView):
             self.add_item(SongPanelSelect(ctx))
         elif group != "home":
             self.add_item(PanelMenu(ctx, row=1))
-        if mode in (
-            "source_scores",
-            "b50",
-            "recent",
-            "compare",
-            "account",
-            "sync",
-            "account_settings",
-        ):
+        if mode in (*PERSONAL_RECORDS, "compare", "account", "sync", "account_settings"):
             self.add_item(SourceSelect(ctx))
             if group == "net" and self.session.route.source.startswith("chunirec:"):
                 self.add_item(ChunirecRegionSelect(ctx))
@@ -810,6 +812,7 @@ class PanelView(PenguinView):
         actions = {
             "source_scores": ((ui_text(ctx, "查詢此來源成績"), "input:source_scores"),),
             "b50": ((ui_text(ctx, "重新整理"), "refresh"),),
+            "all30": ((ui_text(ctx, "重新整理"), "refresh"),),
             "recent": ((ui_text(ctx, "重新整理"), "refresh"),),
             "compare": ((ui_text(ctx, "選擇歌曲"), "input:compare"),),
             "fun": (
@@ -831,7 +834,7 @@ class PanelView(PenguinView):
                 self.add_item(
                     PanelButton(ctx, ui_text(ctx, "返回主資料"), "account", row=3)
                 )
-            if mode not in ("b50", "recent") and not (
+            if mode not in ("b50", "all30", "recent") and not (
                 mode == "account"
                 and selected is not None
                 and selected.primary_action == "refresh"
@@ -1361,7 +1364,9 @@ async def _render_route(ctx, action, values):
                     action,
                     description=ui_text(ctx, "此來源查無符合的成績。可切換來源或重新搜尋。"),
                 )
-    elif action in ("b50", "recent"):
+    elif action in ("b50", "all30", "recent"):
+        if action == "all30" and route.source != "net":
+            raise SourceError(ui_text(ctx, "請切換至 CHUNITHM-NET 查看 All 30。"))
         if route.source not in ("net", "kamaitachi"):
             if action == "recent":
                 await show_panel(
@@ -1392,7 +1397,9 @@ async def _render_route(ctx, action, values):
                         description=ui_text(ctx, "NET 尚未登入，請按下登入。"),
                     )
                     return
-            if action == "b50":
+            if action == "all30":
+                await players.best._catalog_b30(ctx, all30=True)
+            elif action == "b50":
                 await players.best._best50_inner(
                     ctx, kamaitachi=route.source == "kamaitachi", chunithm_net=route.source == "net"
                 )
@@ -1765,9 +1772,7 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
             )
         if destination in (
             "score",
-            "source_scores",
-            "b50",
-            "recent",
+            *PERSONAL_RECORDS,
             "compare",
             "run_sync",
         ) and not private_message(panel_message(ctx, interaction)):
@@ -1805,6 +1810,8 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
             "link_source": "account",
             "account": "account",
             "account_settings": "account",
+            # All 30 is another best-plays view under the same permissions.
+            "all30": "b50",
             "source_scores": "score",
             "unlink": "account unlink",
             "delete_account": "account delete",
@@ -1815,7 +1822,7 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
         if target_name.startswith("alias_"):
             target_name = FORM_COMMANDS[target_name][1]
         await check_route(updated, target_name)
-        if session.route.section in ("b50", "recent", "source_scores"):
+        if session.route.section in PERSONAL_RECORDS:
             from .account_state import load_account_state
 
             updated._account_state = await load_account_state(updated)

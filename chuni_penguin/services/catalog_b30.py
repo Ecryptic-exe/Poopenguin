@@ -9,8 +9,9 @@ from chuni_penguin.providers.models import CatalogSnapshot
 from chuni_penguin.types import PersonalBest
 
 CATALOG_DIR = ASSETS_DIR / "tsaibee"
-# List bundled releases newest first. The first entry is the default.
+# List bundled Japanese releases newest first. All 30 and /b30 share the default.
 B30_VERSIONS = {"mateplus": "Mate+"}
+LATEST_JP_VERSION = next(iter(B30_VERSIONS))
 B30_SIZE = 30
 
 

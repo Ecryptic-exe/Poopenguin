@@ -20,7 +20,7 @@ CATEGORIES = (
         (
             ("account", "帳號連結"),
             ("sync", "同步資料"),
-            ("b50", "Best 50"),
+            ("b50", "Best 50 / All 30"),
             ("recent", "最近遊玩"),
         ),
     ),
