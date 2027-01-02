@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "version": "20261224v1",
+  "files": {
+    "lib/version.json": {
+      "url": "https://chuni.tsaibee.org/data/version.json",
+      "bytes": 25,
+      "sha256": "ec6eeb63e12f129256e4c53236dd58b53d383893cb2379cd36ab123b233a21be",
+      "retrieved_at": "2027-01-02T03:03:12+00:00"
+    },
+    "lib/idx.json": {
+      "url": "https://chuni.tsaibee.org/data/idx.json",
+      "bytes": 704657,
+      "sha256": "9cc0f1b109d0807ff405e6ecaf1c819f2df1fbb20daa9c8c78f058438c4f21a4",
+      "retrieved_at": "2027-01-02T03:03:12+00:00"
+    },
+    "lib/mate.json": {
+      "url": "https://chuni.tsaibee.org/data/song-const/mate.json",
+      "bytes": 237935,
+      "sha256": "a0087919b72dbc346c709405ec8ba804a94193853cbfe50de4d52acc6b03fd65",
+      "retrieved_at": "2027-01-02T03:03:13+00:00"
+    },
+    "sdvx/songs01.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs01.json",
+      "bytes": 122070,
+      "sha256": "ce790d73596f1d1510f1cafbbc89dd4dcfa1a2f290392ddd87fd6481b4118ffa",
+      "retrieved_at": "2027-01-02T03:03:14+00:00"
+    },
+    "sdvx/songs02.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs02.json",
+      "bytes": 121643,
+      "sha256": "12e8c529780189a3d8bd7e44a1af4e3f1847efd4ff2929aab92de9f33b9952c5",
+      "retrieved_at": "2027-01-02T03:03:15+00:00"
+    },
+    "sdvx/songs03.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs03.json",
+      "bytes": 149162,
+      "sha256": "b767e2465c76872ef89f73d84221e8a7776e5aa1863eec30277e3f4189b1fca3",
+      "retrieved_at": "2027-01-02T03:03:16+00:00"
+    },
+    "sdvx/songs04.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs04.json",
+      "bytes": 108759,
+      "sha256": "91d5afa1b2f5d02f56c79cff9d6eb7f6d8cb5911dede2704f43c0428aef12188",
+      "retrieved_at": "2027-01-02T03:03:17+00:00"
+    },
+    "sdvx/songs05.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs05.json",
+      "bytes": 120321,
+      "sha256": "845bcba654e9a424e256aca2b79f0ad62b5d466d7612c0826056114798696540",
+      "retrieved_at": "2027-01-02T03:03:18+00:00"
+    },
+    "sdvx/songs06.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs06.json",
+      "bytes": 102134,
+      "sha256": "9035cd7ce3f7702740d510efc41216ed636a98b76e2b69042139e586531b4593",
+      "retrieved_at": "2027-01-02T03:03:19+00:00"
+    },
+    "sdvx/songs07.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs07.json",
+      "bytes": 163732,
+      "sha256": "f4efd063a986a6bf38bce12479db8144e6bf78dbb44d98bc92450b5963672f7a",
+      "retrieved_at": "2027-01-02T03:03:20+00:00"
+    },
+    "sdvx/songs08.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs08.json",
+      "bytes": 169516,
+      "sha256": "b2196192d205cc57c6b53b211e3542ba8d7df4ee88a7566a04a104ad94545316",
+      "retrieved_at": "2027-01-02T03:03:22+00:00"
+    },
+    "sdvx/songs09.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs09.json",
+      "bytes": 126636,
+      "sha256": "4c2e067a1b57a90e915cd0a2e5b8dcd67cc364961c8ac4890d8e56522c59d711",
+      "retrieved_at": "2027-01-02T03:03:23+00:00"
+    },
+    "sdvx/songs10.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs10.json",
+      "bytes": 253900,
+      "sha256": "f8f6e51a11c502d715e59837539ca696f6555a8acfde82d3efc172703c6222e4",
+      "retrieved_at": "2027-01-02T03:03:24+00:00"
+    },
+    "sdvx/songs11.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs11.json",
+      "bytes": 96753,
+      "sha256": "a3f3657ff721712d1c4b3db7cff28f03ea0cd6ed79340db73e318725cbddb62c",
+      "retrieved_at": "2027-01-02T03:03:25+00:00"
+    },
+    "sdvx/songs_del.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs_del.json",
+      "bytes": 284916,
+      "sha256": "a18d02698d601d22874683c73cbfed8eb8f4ff31d6ffa4e3b4a9c60f916550f0",
+      "retrieved_at": "2027-01-02T03:06:13+00:00"
+    },
+    "sdvx/songs_we.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs_we.json",
+      "bytes": 35261,
+      "sha256": "7bf5e3ad47cea349e6b31d2b84cf8c61da62c74ada52cbc8dd1987902198d797",
+      "retrieved_at": "2027-01-02T03:06:13+00:00"
+    },
+    "sdvx/songs_wedel.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs_wedel.json",
+      "bytes": 128116,
+      "sha256": "89d3f14dacf5a94d6693b7eafa77b09feb03dc2cabc9639a146ea2dfd5d9068a",
+      "retrieved_at": "2027-01-02T03:06:14+00:00"
+    },
+    "sdvx/songs_wecourse.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs_wecourse.json",
+      "bytes": 4188,
+      "sha256": "0d36fc41ff7ac88978ab1fb71276aba0d4949e0d1e31851440d95a0dff6f49fa",
+      "retrieved_at": "2027-01-02T03:06:15+00:00"
+    },
+    "sdvx/songs_weuso.json": {
+      "url": "https://sdvx.in/chunithm/_/json/songs_weuso.json",
+      "bytes": 8562,
+      "sha256": "ea1bd41236f6a775837c6359496fbf20021888aef064bb28639da7b73bd2eaa8",
+      "retrieved_at": "2027-01-02T03:06:16+00:00"
+    }
+  }
+}

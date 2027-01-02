@@ -83,6 +83,16 @@ class WindowSnapshots(msgspec.Struct, frozen=True, kw_only=True):
 class History(msgspec.Struct, kw_only=True):
     schema_version: int = 2
     windows: dict[str, WindowSnapshots] = msgspec.field(default_factory=dict)
+    daily_login: str | None = None
+    previous_logins: list[WindowSnapshots] = msgspec.field(default_factory=list)
+
+    def for_login(self, day: str, login: str | None) -> WindowSnapshots | None:
+        """Separate the old pair in memory. Only a successful save changes disk."""
+        if login and login != self.daily_login:
+            if previous := self.windows.pop(day, None):
+                self.previous_logins.append(previous)
+            self.daily_login = login
+        return self.windows.get(day)
 
 
 class LegacyHistory(msgspec.Struct, kw_only=True):
@@ -94,9 +104,10 @@ class HistoryVersion(msgspec.Struct):
     schema_version: int = 1
 
 
-class ExpiredSession(msgspec.Struct, kw_only=True):
+class SessionMarker(msgspec.Struct, kw_only=True):
     cookie_digest: str
     marked_at: datetime
+    daily_login: str | None = None
 
 
 class SnapshotStorageError(Exception):
@@ -135,12 +146,20 @@ class SnapshotStore:
         cutoff = (
             (window_start(now) - timedelta(days=HISTORY_DAYS - 1)).date().isoformat()
         )
+        retained = [
+            pair
+            for pair in history.previous_logins
+            if pair.baseline.window_start.date().isoformat() >= cutoff
+        ]
         return History(
+            schema_version=3 if retained else 2,
+            daily_login=history.daily_login,
+            previous_logins=retained,
             windows={
                 key: value
                 for key, value in sorted(history.windows.items())
                 if key >= cutoff
-            }
+            },
         )
 
     def load(self, user_id: int, *, now: datetime | None = None) -> History:
@@ -163,7 +182,7 @@ class SnapshotStore:
                         baseline=saved.baseline if saved else snapshot,
                         latest=snapshot,
                     )
-            elif version == 2:
+            elif version in (2, 3):
                 history = msgspec.json.decode(data, type=History)
             else:
                 history = None
@@ -173,18 +192,24 @@ class SnapshotStore:
         if history is None:
             msg = "Unsupported snapshot schema."
             raise SnapshotStorageError(msg)
-        for key, saved in history.windows.items():
+        for key, saved in [
+            *history.windows.items(),
+            *((None, pair) for pair in history.previous_logins),
+        ]:
             self._validate_snapshot(saved.baseline)
             self._validate_snapshot(saved.latest)
             if (
-                key != saved.baseline.window_start.date().isoformat()
+                (
+                    key is not None
+                    and key != saved.baseline.window_start.date().isoformat()
+                )
                 or saved.latest.window_start != saved.baseline.window_start
                 or saved.latest.captured_at < saved.baseline.captured_at
             ):
                 msg = "Invalid baseline/latest pair."
                 raise SnapshotStorageError(msg)
         # Migration/expiry are read-only here. A failed fetch must not rewrite
-        # even an old-format file; the next successful save persists version 2.
+        # even an old-format file. Publish only after a successful fetch.
         return self._retained(history, now or current_time())
 
     @staticmethod
@@ -219,28 +244,48 @@ class SnapshotStore:
             ),
         )
         windows = {**history.windows, key: saved}
-        retained = self._retained(History(windows=windows), snapshot.captured_at)
+        retained = self._retained(
+            msgspec.structs.replace(history, windows=windows), snapshot.captured_at
+        )
         self._write(self._path(user_id), msgspec.json.encode(retained))
         return saved
 
     def _session_path(self, user_id: int) -> Path:
         return self.directory / "sessions" / self._path(user_id).name
 
-    def session_expired(self, user_id: int, cookie: str) -> bool:
+    def login_state(
+        self, user_id: int, cookie: str, login: str | None = None
+    ) -> tuple[bool, str | None]:
         try:
             state = msgspec.json.decode(
-                self._session_path(user_id).read_bytes(), type=ExpiredSession
+                self._session_path(user_id).read_bytes(), type=SessionMarker
             )
         except (FileNotFoundError, msgspec.DecodeError):
-            return False
-        return state.cookie_digest == hashlib.sha256(cookie.encode()).hexdigest()
+            return False, login
+        if login and login != state.daily_login:
+            return False, login
+        expired = state.cookie_digest == hashlib.sha256(cookie.encode()).hexdigest()
+        return expired, login or state.daily_login
 
-    def mark_session_expired(self, user_id: int, cookie: str) -> None:
-        # Advisory metadata is separate from snapshots. Only a digest is stored;
-        # a successful /login changes the cookie and permits another fetch.
-        state = ExpiredSession(
+    def session_expired(self, user_id: int, cookie: str) -> bool:
+        return self.login_state(user_id, cookie)[0]
+
+    def mark_verified_login(self, user_id: int, login: str) -> None:
+        # Retain the new login boundary across a restart before the next
+        # successful daily read. Do not read or rewrite the score file here.
+        if self._path(user_id).exists() or self._session_path(user_id).exists():
+            state = SessionMarker(
+                cookie_digest="", marked_at=current_time(), daily_login=login
+            )
+            self._write(self._session_path(user_id), msgspec.json.encode(state))
+
+    def mark_session_expired(
+        self, user_id: int, cookie: str, login: str | None = None
+    ) -> None:
+        state = SessionMarker(
             cookie_digest=hashlib.sha256(cookie.encode()).hexdigest(),
             marked_at=current_time(),
+            daily_login=login,
         )
         self._write(self._session_path(user_id), msgspec.json.encode(state))
 

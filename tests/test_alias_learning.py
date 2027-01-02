@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
@@ -282,6 +284,43 @@ async def test_rejects_invalid_scope_ids_and_missing_songs(database):
     with pytest.raises(ValueError, match="Song does not exist"):
         await service.inspect("short", guild_id=1234, song_id=123456789)
     with pytest.raises(ValueError, match="Song does not exist"):
-        await service.confirm(
-            "short", guild_id=1234, song_id=123456789, owner_id=5
-        )
+        await service.confirm("short", guild_id=1234, song_id=123456789, owner_id=5)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "locale,global_name,local_name",
+    [("en-US", "Global", "Server"), ("zh-TW", "全域", "本伺服器")],
+)
+async def test_alias_list_distinguishes_global_and_local_without_other_servers(
+    locale, global_name, local_name
+):
+    from chuni_penguin.cogs.chunithm.aliases import AliasesCog
+
+    aliases = [
+        SimpleNamespace(guild_id=i, alias=alias)
+        for i, alias in [(0, "stardust"), (12, "star"), (13, "private fixture")]
+    ]
+    cog = SimpleNamespace(
+        aliases=SimpleNamespace(for_song=AsyncMock(return_value=aliases))
+    )
+    ctx = SimpleNamespace(
+        message=SimpleNamespace(id=45),
+        command=AliasesCog.listalias,
+        invoked_with="list",
+        invoked_parents=["alias"],
+        author=SimpleNamespace(id=11),
+        channel=SimpleNamespace(id=21),
+        guild=SimpleNamespace(id=12),
+        interaction=SimpleNamespace(locale=locale),
+        find_song=AsyncMock(
+            return_value=(SimpleNamespace(id=1, title="Stardust"), None, 100)
+        ),
+        reply=AsyncMock(),
+    )
+    await AliasesCog.listalias.callback(cog, ctx, query="Stardust")
+    embed = ctx.reply.call_args.kwargs["embed"]
+    assert "Stardust" in embed.title
+    assert global_name in embed.description and local_name in embed.description
+    assert "stardust" in embed.description and "star" in embed.description
+    assert "private fixture" not in embed.description

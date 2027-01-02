@@ -18,6 +18,7 @@ from chuni_penguin.logging import logged_app_command, logged_prefix_command
 from chuni_penguin.repositories.chart_search import ChartSearchFilter
 from chuni_penguin.ui.autocomplete import song_title_choices
 from chuni_penguin.utils import shlex_split
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
 if TYPE_CHECKING:
     from chuni_penguin.bot import ChuniBot
@@ -89,7 +90,11 @@ class SearchCog(commands.Cog, name="Search"):
                 extras = getattr(ctx.bot, "phase1_charts", None)
                 if extras is None:
                     await ctx.reply(
-                        "社群標籤查詢目前無法使用。",
+                        t(
+                            get_chunithm_language(ctx),
+                            "Community tags unavailable.",
+                            "暫時無法搜尋標籤。",
+                        ),
                         mention_author=False,
                     )
                     return
@@ -98,7 +103,6 @@ class SearchCog(commands.Cog, name="Search"):
 
             from chuni_penguin.ui.chart_results import ChartResultsView
             from chuni_penguin.ui.panel import session_for
-            from chuni_penguin.utils.chunithm_i18n import ui_text
 
             values = dict(
                 level=str(level), difficulty=difficulty, version=version, tag=tag
@@ -107,7 +111,7 @@ class SearchCog(commands.Cog, name="Search"):
                 key: str(value) for key, value in values.items() if value is not None
             }
             query_label = " · ".join(
-                f"{ui_text(ctx, name)}: {value}"
+                f"{ui_text(ctx, name)} {value}"
                 for name, value in (
                     ("等級／定數", str(level)),
                     ("難度", difficulty),

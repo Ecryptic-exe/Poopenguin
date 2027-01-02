@@ -2,13 +2,9 @@
 """Load only trustworthy, owner-local background fields for chart reviews."""
 
 import asyncio
-import json
 from collections.abc import Mapping
 from decimal import Decimal
 
-from sqlalchemy import select
-
-from chuni_penguin.database import PlayerSource
 from chuni_penguin.services.chart_reviews import (
     EXPERIENCE_BUCKETS,
     PRIMARY_LEVELS,
@@ -18,8 +14,7 @@ from chuni_penguin.services.chart_reviews import (
 from chuni_penguin.types import RatingType
 
 _UNAVAILABLE = "未提供"
-_NATIVE_SOURCES = frozenset(("default", "net", "chunithm_net", "kamaitachi"))
-_SNAPSHOT_SOURCES = frozenset(("chunirec:jp", "chunirec:jp2", "chunilib:export"))
+_NET_SOURCES = frozenset(("default", "net", "chunithm_net"))
 
 
 def _saved_profile(saved):
@@ -88,14 +83,14 @@ def _in_game_rating(profile):
     return None
 
 
-async def _native_rating(ctx, source):
+async def _native_rating(ctx):
     accounts = ctx.bot.services.accounts
     async with asyncio.timeout(8):
         async with accounts.network(
             ctx,
             ctx.author.id,
-            kamaitachi=source == "kamaitachi",
-            chunithm_net=source in ("net", "chunithm_net"),
+            kamaitachi=False,
+            chunithm_net=True,
         ) as client:
             profile = await client.get_minimal_profile()
             rating = _in_game_rating(profile)
@@ -105,48 +100,18 @@ async def _native_rating(ctx, source):
             return _in_game_rating(profile)
 
 
-async def _snapshot_rating(ctx, source):
-    database = ctx.bot.services.database
-    async with database.mapping_read_sessionmaker() as session:
-        payload = await session.scalar(
-            select(PlayerSource.payload).where(
-                PlayerSource.discord_id == ctx.author.id,
-                PlayerSource.source == source,
-            )
-        )
-    if not isinstance(payload, str):
-        return None
-    try:
-        snapshot = json.loads(payload)
-    except (TypeError, ValueError):
-        return None
-    if not isinstance(snapshot, Mapping):
-        return None
-    return _rating_bucket(snapshot.get("rating"))
-
-
 async def load_review_background(ctx, *, saved=None, source="default"):
-    """Return an allowlisted owner profile, filling only actual source Rating.
+    """Use only NET to supplement a player's own, validated review fields.
 
-    Native account reads are bounded to eight seconds and are always closed by the
-    account context manager. Explicit source snapshots are read-only and query only
-    the current owner's payload column. Other fields come solely from validated
-    saved review background data.
+    Stale controls from retired sources must leave the draft unchanged.
     """
     profile = _saved_profile(saved)
-    if not isinstance(source, str):
+    if not isinstance(source, str) or source not in _NET_SOURCES:
         return profile
-
     try:
-        if source in _NATIVE_SOURCES:
-            rating = await _native_rating(ctx, source)
-        elif source in _SNAPSHOT_SOURCES:
-            rating = await _snapshot_rating(ctx, source)
-        else:
-            rating = None
-    except Exception:  # noqa: BLE001
-        # Account and snapshot failures must not leak exception details into the UI.
-        rating = None
+        rating = await _native_rating(ctx)
+    except Exception:  # noqa: BLE001 - a missing Rating must not block a review
+        return profile
 
     if rating is not None:
         profile["rating_bucket"] = rating

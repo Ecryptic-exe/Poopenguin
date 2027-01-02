@@ -15,9 +15,10 @@ from discord import app_commands
 from discord.ext import commands
 
 from chuni_penguin.context import PenguinContext, PenguinGuildContext
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language
 
 from .audio import MAX_TTS_MESSAGE_LENGTH, TTS_VOICES
-from .i18n import VoiceTranslator
+from .i18n import VoiceTranslator, voice_localizations
 from .i18n import text as tr
 from .session import MAX_PENDING_TRACKS, QueueEntry, VoiceSession
 from .transport import MediaVoiceClient, VoiceEncryptionTimeout
@@ -38,6 +39,17 @@ _log = logging.getLogger(__name__)
 _NON_SPEECH = re.compile(r"https?://\S+|<a?:\w+:\d+>")
 
 
+def _voice_choice(code: str) -> app_commands.Choice[str]:
+    choice = app_commands.Choice(
+        name=app_commands.locale_str(
+            tr("english", f"voice_{code}"), media_voice_code=code
+        ),
+        value=code,
+    )
+    choice.name_localizations = voice_localizations(code)
+    return choice
+
+
 @dataclass(frozen=True, slots=True)
 class PlaybackTarget:
     channel: discord.VoiceChannel
@@ -49,6 +61,7 @@ class MediaVoice(
 ):
     def __init__(self, bot: ChuniBot):
         self.bot = bot
+        self.voice_translator = VoiceTranslator()
         self.sessions: dict[int, VoiceSession] = {}
         self._watchers: dict[int, asyncio.Task[None]] = {}
         self._locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -279,6 +292,8 @@ class MediaVoice(
         origin: discord.abc.Messageable | None,
         target: PlaybackTarget,
         video: str | Track,
+        *,
+        language: str | None = None,
     ) -> str:
         self._check_target(member, target)
         # A search result already has the metadata we need to queue it.
@@ -300,15 +315,18 @@ class MediaVoice(
             count,
         )
         title = discord.utils.escape_markdown(track.title[:150])
+        language = language or get_chunithm_language(member)
         if started:
             status = tr(
-                member, "starting" if stream is None else "started", title=title
+                language, "starting" if stream is None else "started", title=title
             )
         else:
-            status = tr(member, "queued", title=title, count=count)
+            status = tr(language, "queued", title=title, count=count)
         if joined:
             status += "\n" + tr(
-                member, "notice", language=tr(member, f"voice_{session.tts_language}")
+                language,
+                "notice",
+                language=tr(language, f"voice_{session.tts_language}"),
             )
         return status
 
@@ -318,6 +336,8 @@ class MediaVoice(
         origin: discord.abc.Messageable | None,
         target: PlaybackTarget,
         link: PlaylistLink,
+        *,
+        language: str | None = None,
     ) -> str:
         guild_id = member.guild.id
         playlist = await load_playlist(
@@ -340,24 +360,27 @@ class MediaVoice(
             len(entries),
             pending,
         )
+        language = language or get_chunithm_language(member)
         status = tr(
-            member,
+            language,
             "playlist_added",
             title=discord.utils.escape_markdown(playlist.title[:150]),
             added=len(entries),
             pending=pending,
         )
         if playlist.skipped:
-            status += "\n" + tr(member, "playlist_skipped", count=playlist.skipped)
+            status += "\n" + tr(language, "playlist_skipped", count=playlist.skipped)
         if playlist.limited:
-            status += "\n" + tr(member, "playlist_limit", limit=MAX_PENDING_TRACKS)
+            status += "\n" + tr(language, "playlist_limit", limit=MAX_PENDING_TRACKS)
         if omitted := len(playlist.tracks) - len(entries):
             status += "\n" + tr(
-                member, "playlist_overflow", count=omitted, limit=MAX_PENDING_TRACKS
+                language, "playlist_overflow", count=omitted, limit=MAX_PENDING_TRACKS
             )
         if joined:
             status += "\n" + tr(
-                member, "notice", language=tr(member, f"voice_{session.tts_language}")
+                language,
+                "notice",
+                language=tr(language, f"voice_{session.tts_language}"),
             )
         return status
 
@@ -368,6 +391,8 @@ class MediaVoice(
         query: str,
         mode: Literal["play", "add", "search"],
         target: PlaybackTarget,
+        *,
+        language: str | None = None,
     ) -> tuple[str, SearchResults | None]:
         self._check_target(member, target)
         query = query.strip()
@@ -379,9 +404,13 @@ class MediaVoice(
             message = tr(member, "keyword_only")
             raise commands.CommandError(message)
         if isinstance(link, PlaylistLink):
-            return await self.add_playlist(member, origin, target, link), None
+            return await self.add_playlist(
+                member, origin, target, link, language=language
+            ), None
         if link is not None:
-            return await self.add_video(member, origin, target, link), None
+            return await self.add_video(
+                member, origin, target, link, language=language
+            ), None
         if mode == "add":
             message = tr(member, "youtube_link")
             raise commands.CommandError(message)
@@ -389,9 +418,9 @@ class MediaVoice(
         results = await search_youtube(query, guild_id=member.guild.id)
         self._check_target(member, target)
         if not results:
-            return tr(member, "no_results"), None
-        return tr(member, "choose"), SearchResults(
-            self, target, results, member.id, mode
+            return tr(language or member, "no_results"), None
+        return tr(language or member, "choose"), SearchResults(
+            self, target, results, member.id, mode, language
         )
 
     async def _request(
@@ -402,7 +431,12 @@ class MediaVoice(
     ):
         await ctx.defer()
         text, view = await self.request_track(
-            ctx.author, ctx.channel, query, mode, self.playback_target(ctx.author)
+            ctx.author,
+            ctx.channel,
+            query,
+            mode,
+            self.playback_target(ctx.author),
+            language=get_chunithm_language(ctx),
         )
         if view is None:
             await ctx.send(text, allowed_mentions=NO_MENTIONS)
@@ -497,7 +531,9 @@ class MediaVoice(
     async def queue(self, ctx: PenguinGuildContext):
         """Show the queue."""
         await ctx.send(
-            embed=queue_embed(self.require_session(ctx.author)),
+            embed=queue_embed(
+                self.require_session(ctx.author), get_chunithm_language(ctx)
+            ),
             allowed_mentions=NO_MENTIONS,
         )
 
@@ -506,7 +542,8 @@ class MediaVoice(
     async def now(self, ctx: PenguinGuildContext):
         """Show the current track and progress."""
         await ctx.send(
-            now_playing(self.require_session(ctx.author)), allowed_mentions=NO_MENTIONS
+            now_playing(self.require_session(ctx.author), get_chunithm_language(ctx)),
+            allowed_mentions=NO_MENTIONS,
         )
 
     @commands.hybrid_command(name="tts", aliases=["readchat"])
@@ -527,17 +564,7 @@ class MediaVoice(
         )
 
     @commands.hybrid_command(name="ttslang", aliases=["ttsvoice"])
-    @app_commands.choices(
-        language=[
-            app_commands.Choice(
-                name=app_commands.locale_str(
-                    tr("english", f"voice_{code}"), media_voice_code=code
-                ),
-                value=code,
-            )
-            for code in TTS_VOICES
-        ]
-    )
+    @app_commands.choices(language=[_voice_choice(code) for code in TTS_VOICES])
     @app_commands.describe(
         language="Choose a language or automatic detection, or leave blank to see the current setting"
     )
@@ -681,9 +708,10 @@ class MediaVoice(
 
 
 async def setup(bot: ChuniBot):
-    await bot.add_cog(MediaVoice(bot))
+    cog = MediaVoice(bot)
+    await bot.add_cog(cog)
     if bot.tree.translator is None:
-        await bot.tree.set_translator(VoiceTranslator())
+        await bot.tree.set_translator(cog.voice_translator)
 
 
 async def teardown(bot: ChuniBot):

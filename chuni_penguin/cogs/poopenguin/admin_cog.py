@@ -23,8 +23,10 @@ commands with Discord on demand, instead of only on bot startup.
 import discord
 from discord.ext import commands
 
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language
+
 from .config import load_settings, save_settings
-from .i18n import t, get_guild_language
+from .i18n import get_guild_language, t
 
 
 class AdminCog(commands.Cog, name="admin"):
@@ -37,7 +39,7 @@ class AdminCog(commands.Cog, name="admin"):
         self.bot = bot
 
     def _lang(self, ctx):
-        return get_guild_language(load_settings(), ctx.guild.id)
+        return get_chunithm_language(ctx)
 
     @commands.hybrid_command(
         name="setperms",
@@ -55,8 +57,8 @@ class AdminCog(commands.Cog, name="admin"):
             role_id_int = int(role_id)
         except ValueError:
             await ctx.send(t(language,
-                "Channel ID and Role ID must be valid numbers.",
-                "頻道 ID 和角色 ID 必須是有效數字。"))
+                "Enter numeric channel and role IDs.",
+                "請輸入頻道與身分組的數字 ID。"))
             return
 
         channel = ctx.guild.get_channel_or_thread(channel_id_int)
@@ -64,19 +66,19 @@ class AdminCog(commands.Cog, name="admin"):
 
         if not channel:
             await ctx.send(t(language,
-                "Channel not found. Please provide a valid channel ID.",
-                "找不到頻道。請提供有效的頻道 ID。"))
+                "Channel not found.",
+                "找不到頻道。"))
             return
         if not role:
             await ctx.send(t(language,
-                "Role not found. Please provide a valid role ID.",
-                "找不到角色。請提供有效的角色 ID。"))
+                "Role not found.",
+                "找不到身分組。"))
             return
 
         if not ctx.guild.me.guild_permissions.manage_channels:
             await ctx.send(t(language,
-                "I don't have permission to manage channels!",
-                "我沒有管理頻道的權限！"))
+                "Missing Manage Channels permission.",
+                "缺少管理頻道權限。"))
             return
 
         try:
@@ -89,14 +91,14 @@ class AdminCog(commands.Cog, name="admin"):
             }
             await channel.edit(overwrites={**channel.overwrites, **permissions})
             await ctx.send(t(language,
-                f"Permissions updated: Role {role.mention} can now view and send messages in {channel.mention}.",
-                f"權限已更新：角色 {role.mention} 現在可以在 {channel.mention} 中查看和發送消息。"))
+                f"{role.mention} · {channel.mention} · Read and send",
+                f"{role.mention} · {channel.mention} · 可讀取與傳送訊息"))
         except discord.Forbidden:
             await ctx.send(t(language,
-                "Failed to update permissions. Missing permissions.",
-                "無法更新權限。缺少權限。"))
-        except Exception as e:
-            await ctx.send(t(language, f"An error occurred: {str(e)}", f"發生錯誤：{str(e)}"))
+                "Cannot update permissions.",
+                "權限不足。"))
+        except Exception:
+            await ctx.send(t(language, "Could not update permissions.", "未能更新權限。"))
 
     @commands.hybrid_command(
         name="autoreact",
@@ -107,25 +109,25 @@ class AdminCog(commands.Cog, name="admin"):
     async def autoreact(self, ctx, emoji: str = None, user: discord.Member = None):
         """Sets an emoji to auto-react to messages from a specific user or all messages in the channel, or disables auto-reactions."""
         settings = load_settings()
-        language = get_guild_language(settings, ctx.guild.id)
+        language = self._lang(ctx)
         channel_id = str(ctx.channel.id)
 
         if not ctx.guild.me.guild_permissions.add_reactions:
-            await ctx.send(t(language, "I don't have permission to add reactions!", "我沒有添加反應的權限！"))
+            await ctx.send(t(language, "Missing Add Reactions permission.", "缺少新增反應權限。"))
             return
 
         settings["autoreact"] = settings.get("autoreact", {})
 
         if emoji:
             try:
-                temp_message = await ctx.send("Testing emoji...")
+                temp_message = await ctx.send(t(language, "Checking emoji…", "檢查表情符號中…"))
                 await temp_message.add_reaction(emoji)
                 await temp_message.delete()
             except discord.HTTPException:
-                await ctx.send(t(language, "Invalid emoji. Please provide a valid emoji.", "無效的表情符號。請提供有效的表情符號。"))
+                await ctx.send(t(language, "Invalid emoji.", "無效的表情符號。"))
                 return
             except discord.Forbidden:
-                await ctx.send(t(language, "I don't have permission to add reactions!", "我沒有添加反應的權限！"))
+                await ctx.send(t(language, "Missing Add Reactions permission.", "缺少新增反應權限。"))
                 return
 
             settings["autoreact"][channel_id] = {
@@ -135,22 +137,22 @@ class AdminCog(commands.Cog, name="admin"):
             save_settings(settings)
             if user:
                 await ctx.send(t(language,
-                    f"Auto-reactions enabled: Will react with {emoji} to messages from {user.mention} in {ctx.channel.mention}.",
-                    f"自動反應已啟用：將對 {ctx.channel.mention} 中 {user.mention} 的消息使用 {emoji} 進行反應。"))
+                    f"{ctx.channel.mention} · {user.mention} · Auto-react {emoji}",
+                    f"{ctx.channel.mention} · {user.mention} · 自動反應 {emoji}"))
             else:
                 await ctx.send(t(language,
-                    f"Auto-reactions enabled: Will react with {emoji} to all messages in {ctx.channel.mention}.",
-                    f"自動反應已啟用：將對 {ctx.channel.mention} 中的所有消息使用 {emoji} 進行反應。"))
+                    f"{ctx.channel.mention} · Everyone · Auto-react {emoji}",
+                    f"{ctx.channel.mention} · 所有人 · 自動反應 {emoji}"))
         else:
             if channel_id in settings["autoreact"]:
                 del settings["autoreact"][channel_id]
                 save_settings(settings)
                 await ctx.send(t(language,
                     f"Auto-reactions disabled in {ctx.channel.mention}.",
-                    f"已在 {ctx.channel.mention} 中禁用自動反應。"))
+                    f"{ctx.channel.mention} · 已關閉自動反應"))
             else:
                 await ctx.send(t(language,
-                    f"Auto-reactions were not enabled in {ctx.channel.mention}.",
+                    f"{ctx.channel.mention} · Auto-reactions already off",
                     f"{ctx.channel.mention} 中尚未啟用自動反應。"))
 
     @commands.hybrid_command(
@@ -168,8 +170,8 @@ class AdminCog(commands.Cog, name="admin"):
 
         if not ctx.guild.me.guild_permissions.ban_members:
             await ctx.send(t(language,
-                "I don't have permission to ban members!",
-                "我沒有封鎖成員的權限！"))
+                "Missing Ban Members permission.",
+                "缺少封鎖成員權限。"))
             return
 
         settings["autoban"] = settings.get("autoban", {})
@@ -177,16 +179,14 @@ class AdminCog(commands.Cog, name="admin"):
         if reason:
             if not 0 <= delete_days <= 7:
                 await ctx.send(t(language,
-                    "delete_days must be between 0 and 7.",
-                    "delete_days 必須介乎 0 至 7 之間。"))
+                    "Choose 0 to 7 days.",
+                    "刪除天數可選 0 至 7 天。"))
                 return
             settings["autoban"][channel_id] = {"reason": reason, "delete_days": delete_days}
             save_settings(settings)
             await ctx.send(t(language,
-                f"Autoban enabled in {ctx.channel.mention}: anyone who sends a message here "
-                f"will be immediately banned (reason: {reason}).",
-                f"已在 {ctx.channel.mention} 啟用自動封鎖：任何在此頻道發送訊息的人都會立即被封鎖"
-                f"（原因：{reason}）。"))
+                f"{ctx.channel.mention} · Autoban on post · {reason}",
+                f"{ctx.channel.mention} · 發言即自動封鎖 · {reason}"))
         else:
             if channel_id in settings["autoban"]:
                 del settings["autoban"][channel_id]
@@ -212,7 +212,7 @@ class AdminCog(commands.Cog, name="admin"):
         settings["language"] = settings.get("language", {})
         settings["language"][guild_id] = new_language
         save_settings(settings)
-        await ctx.send(t(new_language, f"Language set to {new_language.capitalize()}.", "語言設置為中文。"))
+        await ctx.send(t(new_language, "Server language · English", "伺服器語言 · 繁體中文"))
 
 
 

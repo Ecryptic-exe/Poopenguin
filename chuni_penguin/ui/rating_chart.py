@@ -1,127 +1,143 @@
-"""C's chart/selection presentation, with explicit unified-source provenance."""
+"""Resolve a deferred analysis selection into the shared song card."""
+
+from __future__ import annotations
+
+import re
+from typing import TYPE_CHECKING
 
 import discord
 
-from chuni_penguin.services.rating_analysis import RatingAnalysisService
-from chuni_penguin.services.rating_search import RatingSong
-from chuni_penguin.ui.owner_view import edit_view_message
+from chuni_penguin.context import PenguinContext
+from chuni_penguin.services.rating_search import DIFF_CODES
+from chuni_penguin.ui.owner_view import (
+    bind_owner_view,
+    edit_view_message,
+    private_notice,
+)
+from chuni_penguin.ui.song_details import SongDetailsView
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t
 
-from .dismiss import CloseView, ensure_close
+if TYPE_CHECKING:
+    from chuni_penguin.services.rating_catalog import LocalRatings
+    from vendor.rating_bot.ratingbot.catalog import Song as CatalogSong
+
+
+_SIGNAL_LABELS = {
+    "個人差：": "Player spread · ",
+    "相對特化：": "Specialization · ",
+    "吃分：": "Rating advantage · ",
+    "未達持續門檻": "no sustained signal",
+    "資料不足": "not enough data",
+    "有傾向": "moderate",
+    "中等": "medium",
+    "大": "large",
+    "強": "strong",
+    "（明顯）": " (clear) ",
+    "（估計）": " (estimated) ",
+    "、": ", ",
+    "；": " · ",
+}
+
+
+def rating_summary(ctx, result) -> str:
+    """Translate only the engine's fixed labels, keeping its actual bands and ranges."""
+    lines = result.get("numeric_summary", {}).get("compact_lines", ())
+    summary = "\n".join(lines)
+    language = ctx if isinstance(ctx, str) else get_chunithm_language(ctx)
+    if language == "chinese":
+        return summary
+    for label, translated in _SIGNAL_LABELS.items():
+        summary = summary.replace(label, translated)
+    return re.sub(r" 等(\d+)段", r" (\1 intervals)", summary)
 
 
 async def deliver_rating_chart(
     interaction: discord.Interaction,
-    song: RatingSong,
+    song: CatalogSong,
     difficulty: str,
-    service: RatingAnalysisService,
+    service: LocalRatings,
     *,
-    already_deferred: bool = False,
-    detailed: bool = False,
+    origin: discord.Interaction,
+    detailed: bool,
+    source: str,
 ):
-    if not already_deferred:
-        await interaction.response.defer(thinking=True)
-    try:
-        result = await service.get_chart(song, difficulty, detailed=detailed)
-        lines = result.get("numeric_summary", {}).get(
-            "compact_lines", ["個人差：資料不足", "吃分：資料不足"]
-        )
-        embed = discord.Embed(
-            title=f"{song.title}／{difficulty}"[:256],
-            url=result["source_url"],
-            color=0x008C83,
-            description="\n".join(lines),
-        )
-        scope = service.search.snapshot.provenance.scope
-        observed = str(result.get("statistics_observed_at") or "Unknown")[:50]
-        embed.set_footer(
-            text=f"Catalog: {song.ref.namespace} / {scope.region} / {scope.game_version}; statistics: Chunirec, region/version unknown, collected {observed}. Reviewed association; canonical ID mapping not checked."[
-                :2048
-            ]
-        )
-        filename = f"rating_{song.song_id}_{difficulty}.png"
-        embed.set_image(url="attachment://" + filename)
-        attachment = discord.File(result["image"], filename=filename)
-        try:
-            await edit_view_message(
-                interaction,
-                content=None,
-                embed=embed,
-                attachments=[attachment],
-                view=CloseView(interaction.user.id),
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-        finally:
-            attachment.close()
-    except service.error_type as error:
+    local = await service.selected_song(song, difficulty)
+    if local is None:
         await edit_view_message(
             interaction,
-            content=str(error),
-            embed=None,
-            attachments=[],
+            content=t(
+                get_chunithm_language(origin),
+                "This chart is no longer available. Search again with /rating_chart.",
+                "此譜面已無法使用。請用 /rating_chart 重新搜尋。",
+            ),
             view=None,
-            allowed_mentions=discord.AllowedMentions.none(),
         )
+        return
+    # Component interactions do not carry the original slash command or its locale.
+    ctx = await PenguinContext.from_interaction(origin)
+    ctx._song_mode = "browse"
+    view = SongDetailsView(
+        ctx,
+        [local],
+        initial_tab="rating_model" if detailed else "rating",
+        difficulty=next(
+            code for code, name in DIFF_CODES.items() if name == difficulty
+        ),
+        analysis_source=source,
+    )
+    view.search_query = f"id:{local.id}"
+    await view.start_analysis(interaction)
 
 
 class RatingChoiceView(discord.ui.View):
     def __init__(
         self,
-        songs: list[RatingSong],
+        songs: list[CatalogSong],
         difficulty: str,
-        requester: int,
-        service: RatingAnalysisService,
+        origin: discord.Interaction,
+        service: LocalRatings,
         *,
-        detailed: bool = False,
+        detailed: bool,
+        language: str,
+        source: str,
     ):
         super().__init__(timeout=120)
-        self.requester, self.service = requester, service
+        self.service = service
+        self.origin = origin
+        self.source = source
         self.difficulty, self.detailed = difficulty, detailed
         self.songs = {song.song_id: song for song in songs}
-        self.started = False
         self.select = discord.ui.Select(
-            placeholder="選擇要產圖的曲目",
+            placeholder=t(language, "Choose a song", "選擇歌曲"),
             options=[
                 discord.SelectOption(
                     label=song.title[:100],
                     value=song.song_id,
-                    description=f"{difficulty} · ID {song.song_id}",
+                    description=f"{difficulty} · #{song.song_id}",
                 )
                 for song in songs
             ],
         )
         self.select.callback = self.selected
         self.add_item(self.select)
-        ensure_close(self, requester)
-
-    async def interaction_check(self, interaction: discord.Interaction):
-        if interaction.user.id != self.requester:
-            await interaction.response.send_message(
-                "請使用自己的 /rating_chart 指令選曲。", ephemeral=True
-            )
-            return False
-        return True
+        bind_owner_view(self, origin.user.id, ctx=language)
 
     async def selected(self, interaction: discord.Interaction):
-        if self.started:
-            await interaction.response.send_message(
-                "這個選曲已開始處理。", ephemeral=True
-            )
+        if not await self.interaction_check(interaction):
             return
-        self.started = True
-        song = self.songs[self.select.values[0]]
-        await interaction.response.defer()
-        await edit_view_message(
-            interaction,
-            content=f"正在處理 {discord.utils.escape_markdown(song.title)}／{self.difficulty}…",
-            view=None,
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
+        values = self.select.values
+        if self.is_finished() or len(values) != 1 or values[0] not in self.songs:
+            await private_notice(interaction, self._owner_ctx, "已關閉。")
+            return
+        song = self.songs[values[0]]
         self.stop()
+        await interaction.response.defer()
         await deliver_rating_chart(
             interaction,
             song,
             self.difficulty,
             self.service,
-            already_deferred=True,
+            origin=self.origin,
             detailed=self.detailed,
+            source=self.source,
         )

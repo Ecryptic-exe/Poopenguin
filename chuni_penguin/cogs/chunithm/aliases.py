@@ -12,6 +12,7 @@ from chuni_penguin.context import PenguinContext
 from chuni_penguin.converters import AliasNameConverter
 from chuni_penguin.logging import logged_prefix_command
 from chuni_penguin.ui.autocomplete import song_title_choices
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
 if TYPE_CHECKING:
     from chuni_penguin.bot import ChuniBot
@@ -115,8 +116,11 @@ class AliasesCog(commands.Cog, name="Aliases"):
             or ctx.author.id == self.bot.owner_id
         )
 
+        language = get_chunithm_language(ctx)
         if global_alias and not is_alias_manager:
-            msg = "You are not allowed to add global aliases."
+            msg = t(
+                language, "No permission to add global aliases.", "無權新增全域別名。"
+            )
             raise commands.CheckFailure(msg)
 
         added_alias_lower = added_alias.lower()
@@ -141,13 +145,22 @@ class AliasesCog(commands.Cog, name="Aliases"):
                 aliases = await self.aliases.global_conflicts(added_alias_lower)
 
                 if len(aliases) > 0 and aliases[0].guild_id == 0:
-                    msg = f"**{emd(added_alias)}** already exists (global alias for **{emd(aliases[0].song.title)}**)."
+                    title = emd(aliases[0].song.title)
+                    msg = t(
+                        language,
+                        f"Global alias already used by {title}.",
+                        f"全域別名已指向 {title}。",
+                    )
                     raise commands.BadArgument(msg)
 
                 if len(aliases) > 0 and aliases[0].guild_id != 0:
                     await self.aliases.promote_to_global(aliases, song.id)
                     return await ctx.reply(
-                        f"**{emd(added_alias)}** already exists as a guild-only alias. Promoting to global alias.",
+                        t(
+                            language,
+                            f"**{emd(added_alias)}** is now global.",
+                            f"**{emd(added_alias)}** 已改為全域別名。",
+                        ),
                         mention_author=False,
                     )
                 await self.aliases.create_alias(
@@ -169,21 +182,30 @@ class AliasesCog(commands.Cog, name="Aliases"):
                         owner_id=ctx.author.id,
                     )
                 except ValueError as error:
-                    raise commands.BadArgument(
-                        "別名格式不合適，請使用 1–100 字的一般文字。"
-                    ) from error
+                    msg = t(
+                        language,
+                        "Use 1-100 plain-text characters.",
+                        "別名限 1 至 100 個一般文字字元。",
+                    )
+                    raise commands.BadArgument(msg) from error
                 if result.status != "added":
                     titles = "、".join(
                         dict.fromkeys(emd(c.title) for c in result.conflicts)
                     )
-                    raise commands.BadArgument(
-                        f"這個名稱已存在或與歌曲名稱衝突：{titles[:1000]}。請換個別名。"
+                    msg = t(
+                        language,
+                        f"Name already used by {titles[:1000]}.",
+                        f"名稱已存在 · {titles[:1000]}",
                     )
+                    raise commands.BadArgument(msg)
 
-        alias_unit = "an alias" if not global_alias else "a global alias"
-
+        label = (
+            t(language, "Global alias added", "已新增全域別名")
+            if global_alias
+            else t(language, "Alias added", "已新增別名")
+        )
         await ctx.reply(
-            f"Added **{emd(added_alias)}** as {alias_unit} for **{emd(song_title_or_alias)}**.",
+            f"{label} · **{emd(added_alias)}** → {emd(song_title_or_alias)}",
             mention_author=False,
         )
         return None
@@ -221,6 +243,7 @@ class AliasesCog(commands.Cog, name="Aliases"):
             is_alias_manager or ctx.author.guild_permissions.manage_guild  # pyright: ignore[reportAttributeAccessIssue]
         )
 
+        language = get_chunithm_language(ctx)
         async with ctx.typing():
             alias = await self.aliases.removable_alias(
                 removed_alias.lower(),
@@ -231,21 +254,29 @@ class AliasesCog(commands.Cog, name="Aliases"):
             )
 
             if alias is None:
-                msg = f"**{emd(removed_alias)}** does not exist"
-
-                if not bypass_ownership_check:
-                    msg += " or you don't have permissions to remove it"
-
-                msg += "."
-
+                reason = (
+                    t(language, "Alias not found.", "找不到別名。")
+                    if bypass_ownership_check
+                    else t(
+                        language,
+                        "Alias missing or not yours to remove.",
+                        "沒有這個別名或無權移除。",
+                    )
+                )
+                msg = f"**{emd(removed_alias)}** · {reason}"
                 raise commands.CommandError(msg)
 
             # if there is a suitable alias, then we can definitely remove it, since we
             # have already matched all of the conditions above.
             await self.aliases.delete_alias(alias)
 
+        label = (
+            t(language, "Global alias removed", "已移除全域別名")
+            if alias.guild_id == 0
+            else t(language, "Alias removed", "已移除別名")
+        )
         await ctx.reply(
-            f"Removed {'global ' if alias.guild_id == 0 else ''}alias **{emd(removed_alias)}**.",
+            f"{label} · **{emd(removed_alias)}**",
             mention_author=False,
         )
 
@@ -272,31 +303,20 @@ class AliasesCog(commands.Cog, name="Aliases"):
 
         aliases = await self.aliases.for_song(song.id)
 
+        language = get_chunithm_language(ctx)
+        sections = [(0, t(language, "Global", "全域"))]
+        if ctx.guild is not None:
+            sections.append((ctx.guild.id, t(language, "Server", "本伺服器")))
+        lines = []
+        for guild_id, label in sections:
+            names = [emd(row.alias) for row in aliases if row.guild_id == guild_id]
+            if names:
+                lines.append(f"**{label}**  {', '.join(names)}")
         embed = discord.Embed(
-            title=f"Aliases for {song.title}",
+            title=f"{song.title} · {ui_text(language, '別名')}"[:256],
+            description="\n".join(lines) or ui_text(language, "尚無可用別名。"),
             color=discord.Color.yellow(),
         )
-        embed.description = ""
-        global_aliases = [x.alias for x in aliases if x.guild_id == 0]
-
-        if len(global_aliases) > 0:
-            embed.description += (
-                "**Global aliases:**\n"
-                f"{', '.join([x.alias for x in aliases if x.guild_id == 0])}"
-            )
-
-        if ctx.guild is not None:
-            local_aliases = [x.alias for x in aliases if x.guild_id == ctx.guild.id]
-
-            if len(local_aliases) > 0:
-                embed.description += (
-                    "\n\n"
-                    "**Local aliases:**\n"
-                    f"{', '.join([x.alias for x in aliases if x.guild_id == ctx.guild.id])}"
-                )
-
-        embed.description = embed.description.strip()
-
         await ctx.reply(embed=embed, mention_author=False)
 
     @alias.command("reload", with_app_command=False, hidden=True)
@@ -309,7 +329,11 @@ class AliasesCog(commands.Cog, name="Aliases"):
             alias_count = sum([len(x) for x in self.aliases.alias_cache.values()])
 
             await ctx.reply(
-                content=f"Loaded {alias_count} aliases into memory.",
+                content=t(
+                    get_chunithm_language(ctx),
+                    f"Loaded {alias_count} aliases.",
+                    f"已載入 {alias_count} 個別名。",
+                ),
                 mention_author=False,
             )
 

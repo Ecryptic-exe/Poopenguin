@@ -10,8 +10,9 @@ from sqlalchemy.orm import joinedload
 
 from chuni_penguin.config import config
 from chuni_penguin.database import Chart, Song
+from chuni_penguin.services import chart_locator
 from chuni_penguin.types import Difficulty
-from chuni_penguin.utils import get_jacket_url, sdvxin_link, yt_search_link
+from chuni_penguin.utils import get_jacket_url, yt_search_link
 from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 from chuni_penguin.utils.formatting import card_jacket_url
 
@@ -27,6 +28,7 @@ class SongInfoEmbed(discord.Embed):
         detailed: bool = False,
         synthesis_alt_jacket: str | None = None,
         fun_mode: bool = False,
+        compact: bool = False,
         language: str | None = None,
     ):
         language = language or get_chunithm_language()
@@ -34,7 +36,7 @@ class SongInfoEmbed(discord.Embed):
 
         aliases = [escape_markdown(x.alias) for x in song.aliases if x.guild_id == 0]
 
-        if not song.available:
+        if not song.available and not compact:
             if song.removed:
                 song_description_parts.append(
                     t(
@@ -53,7 +55,7 @@ class SongInfoEmbed(discord.Embed):
                 )
 
         displayed_version = song.version
-        displayed_bpm = ui_text(language, "Unknown")
+        timing = []
 
         if song.release is not None:
             displayed_version += f" ({song.release})"
@@ -68,10 +70,23 @@ class SongInfoEmbed(discord.Embed):
             ):
                 displayed_bpm = f"{displayed_bpm} ({song.min_bpm}~{song.max_bpm})"
 
-        song_description_parts.append(
-            f"**{ui_text(language, 'Artist')}**: {escape_markdown(song.artist)}\n"
-            f"{escape_markdown(song.genre)} · {ui_text(language, 'Version')} {escape_markdown(displayed_version)}\n"
-        )
+            timing.append(f"BPM {displayed_bpm}")
+        if song.duration is not None:
+            timing.append(
+                f"{ui_text(language, 'Duration')} {song.duration // 60000}:{song.duration % 60000 // 1000:02}"
+            )
+
+        if compact:
+            charts = ()
+            artist = (
+                f"**{ui_text(language, 'Artist')}**  {escape_markdown(song.artist)}"
+            )
+            song_description_parts.append(f"{artist} · {escape_markdown(song.genre)}\n")
+        else:
+            song_description_parts.append(
+                f"**{ui_text(language, 'Artist')}**: {escape_markdown(song.artist)}\n"
+                f"{escape_markdown(song.genre)} · {ui_text(language, 'Version')} {escape_markdown(displayed_version)}\n"
+            )
 
         for chart in charts:
             if chart.version is not None and chart.version != song.version:
@@ -81,12 +96,10 @@ class SongInfoEmbed(discord.Embed):
                     f"**{ui_text(language, 'Version')} ({difficulty})**: {chart.version}\n"
                 )
 
-        song_description_parts.append(f"BPM {displayed_bpm}")
-
-        if song.duration is not None:
-            song_description_parts.append(
-                f" · {ui_text(language, 'Duration')} {song.duration // 60000}:{song.duration % 60000 // 1000:02}"
-            )
+        if timing:
+            song_description_parts.append(" · ".join(timing))
+        else:
+            song_description_parts[-1] = song_description_parts[-1].rstrip()
 
         super().__init__(title=song.title, color=discord.Color.yellow())
         self.set_thumbnail(
@@ -110,14 +123,18 @@ class SongInfoEmbed(discord.Embed):
                 )
             )
 
+        if compact and song.release is not None:
+            self.set_footer(text=str(song.release))
+
         chart_level_desc = []
 
         for chart in charts:
-            url = (
-                sdvxin_link(chart.sdvxin_chart_view)
-                if chart.sdvxin_chart_view is not None
-                else yt_search_link(song.title, chart.difficulty)
+            viewer = (
+                chart_locator.chart_viewer_url(chart)
+                if chart.song_id == song.id
+                else None
             )
+            url = viewer or yt_search_link(song.title, chart.difficulty)
 
             if detailed:
                 difficulty = Difficulty(chart.difficulty)
@@ -165,7 +182,10 @@ class SongInfoEmbed(discord.Embed):
             song_description_parts.append("\n".join(chart_level_desc))
 
         if aliases:
-            song_description_parts.append(f"\n\n**{ui_text(language, '別名')}**\n")
+            label = ui_text(language, "別名")
+            song_description_parts.append(
+                f"\n**{label}**  " if compact else f"\n\n**{label}**\n"
+            )
             song_description_parts.append(" / ".join(aliases))
 
         self.description = "".join(song_description_parts)
@@ -199,7 +219,9 @@ class SongInfoPageSource(ListPageSource[Song]):
                     select(Chart)
                     .where(Chart.song_id == song.id)
                     .order_by(Chart.id)
-                    .options(joinedload(Chart.sdvxin_chart_view))
+                    .options(
+                        joinedload(Chart.song), joinedload(Chart.sdvxin_chart_view)
+                    )
                 )
                 charts = (await session.execute(stmt)).scalars().all()
 

@@ -345,6 +345,11 @@ def parse_music_record(soup: LexborHTMLParser, song_id: int) -> list[PersonalBes
     )
     records = []
     for block in soup.css(".music_box"):
+        # NET may render all difficulty panels, including those never played.
+        # The score field distinguishes a recorded zero from an unplayed chart.
+        field = block.css_first(".musicdata_score_num .text_b")
+        if field is None or not (points := field.text(strip=True)):
+            continue
         if (musicdata := block.css_first(".play_musicdata_icon")) is not None:
             rank, clear_lamp, combo_lamp, chain_lamp = get_rank_and_lamps(musicdata)
         else:
@@ -359,11 +364,7 @@ def parse_music_record(soup: LexborHTMLParser, song_id: int) -> list[PersonalBes
         score = PersonalBest(
             song=song,
             chart=chart,
-            score=chuni_int(
-                elem.text()
-                if (elem := block.css_first(".musicdata_score_num .text_b")) is not None
-                else "0"
-            ),
+            score=chuni_int(points),
             rank=rank,
             clear_lamp=clear_lamp,
             combo_lamp=combo_lamp,

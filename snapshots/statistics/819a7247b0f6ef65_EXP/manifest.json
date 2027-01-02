@@ -1,0 +1,66 @@
+{
+  "task": "single_song_published_rating_score_table",
+  "source_url": "https://db.chunirec.net/music/XL+TECHNO+-More+Dance+Remix-/819a7247b0f6ef65",
+  "requested_title": "XL TECHNO -More Dance Remix-",
+  "difficulty": "EXPERT",
+  "started_at": "2026-10-04T13:25:53.101930+08:00",
+  "fetches": [
+    {
+      "url": "https://db.chunirec.net/music/XL+TECHNO+-More+Dance+Remix-/819a7247b0f6ef65",
+      "final_url": "https://db.chunirec.net/music/XL+TECHNO+-More+Dance+Remix-/819a7247b0f6ef65",
+      "http_status": 200,
+      "retrieved_at": "2026-10-04T13:25:53.472788+08:00",
+      "content_type": "text/html; charset=UTF-8",
+      "raw_file": "source.html",
+      "sha256": "2c92b784a1c64b44047f2363e6958662621a23db21068ecc17c5fb494df955de"
+    },
+    {
+      "url": "https://db.chunirec.net/assets/js/music.js?v=2_50_0015",
+      "final_url": "https://db.chunirec.net/assets/js/music.js?v=2_50_0015",
+      "http_status": 200,
+      "retrieved_at": "2026-10-04T13:25:53.546886+08:00",
+      "content_type": "application/javascript; charset=utf-8",
+      "raw_file": "music.js",
+      "sha256": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    }
+  ],
+  "errors": [],
+  "llm_used": false,
+  "tag_pipeline_changed": false,
+  "statistics_generated_at": null,
+  "title": "XL TECHNO -More Dance Remix-",
+  "chart": {
+    "difficulty_code": "EXP",
+    "level": "13+",
+    "const": "13.9",
+    "const_confirmed": false,
+    "notes": "1035",
+    "evidence_locator": "chart info row: EXP"
+  },
+  "statistic_label": "BEST 枠平均別平均スコア",
+  "statistics_locator": "#urec_pdx prefix E",
+  "statistics_text_range": {
+    "start": 5796,
+    "end": 9060
+  },
+  "total_players": 14946,
+  "rank_csv_file": "rating_rank_counts.csv",
+  "rank_csv_rows": 31,
+  "rank_csv_sha256": "aeade3d99d3092a01fc1d2aa34a4af96e40508968cc89d7a20484df8acab27f0",
+  "status": "complete",
+  "completed_at": "2026-10-04T13:25:53.579477+08:00",
+  "rows": 28,
+  "csv_file": "rating_score_table.csv",
+  "csv_sha256": "a5764529f820a07e4e164c9f35325d56166216a74678ed8b55b38683d05682aa",
+  "csv_roundtrip_valid": true,
+  "missing_scores": 0,
+  "interpretation": "Published BEST-slot-average groups versus mean score on this chart; not a score-to-chart-rating formula.",
+  "derivation": {
+    "mode": "offline_reparse",
+    "source_folder": "819a7247b0f6ef65_MAS",
+    "source_manifest_sha256": "ee667323baea82cba67cff4599932427348fdd05dcdbed436909ea058006c53a",
+    "parsed_at": "2026-12-28T00:54:13.117059+08:00",
+    "source_fetches": 0,
+    "notes": "Original capture metadata and bytes retained. The archived HTML statistics for this difficulty were parsed locally."
+  }
+}

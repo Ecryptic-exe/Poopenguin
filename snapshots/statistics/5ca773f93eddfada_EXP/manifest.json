@@ -1,0 +1,66 @@
+{
+  "task": "single_song_published_rating_score_table",
+  "source_url": "https://db.chunirec.net/music/Kaleidoscope/5ca773f93eddfada",
+  "requested_title": "Kaleidoscope",
+  "difficulty": "EXPERT",
+  "started_at": "2026-10-04T12:00:18.203110+08:00",
+  "fetches": [
+    {
+      "url": "https://db.chunirec.net/music/Kaleidoscope/5ca773f93eddfada",
+      "final_url": "https://db.chunirec.net/music/Kaleidoscope/5ca773f93eddfada",
+      "http_status": 200,
+      "retrieved_at": "2026-10-04T12:00:18.586987+08:00",
+      "content_type": "text/html; charset=UTF-8",
+      "raw_file": "source.html",
+      "sha256": "78821994a90bfd45f79d6677d2ede7887657da793e975e1a99b9f8c48cca891b"
+    },
+    {
+      "url": "https://db.chunirec.net/assets/js/music.js?v=2_50_0015",
+      "final_url": "https://db.chunirec.net/assets/js/music.js?v=2_50_0015",
+      "http_status": 200,
+      "retrieved_at": "2026-10-04T12:00:18.656400+08:00",
+      "content_type": "application/javascript; charset=utf-8",
+      "raw_file": "music.js",
+      "sha256": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    }
+  ],
+  "errors": [],
+  "llm_used": false,
+  "tag_pipeline_changed": false,
+  "statistics_generated_at": null,
+  "title": "Kaleidoscope",
+  "chart": {
+    "difficulty_code": "EXP",
+    "level": "13+",
+    "const": "13.5",
+    "const_confirmed": false,
+    "notes": "-",
+    "evidence_locator": "chart info row: EXP"
+  },
+  "statistic_label": "BEST 枠平均別平均スコア",
+  "statistics_locator": "#urec_pdx prefix E",
+  "statistics_text_range": {
+    "start": 5516,
+    "end": 8528
+  },
+  "total_players": 2033,
+  "rank_csv_file": "rating_rank_counts.csv",
+  "rank_csv_rows": 29,
+  "rank_csv_sha256": "b087539c51e70901efef357e2a2b7a005f25bac5179718bfa4468ae045cfbc88",
+  "status": "complete",
+  "completed_at": "2026-10-04T12:00:18.706156+08:00",
+  "rows": 28,
+  "csv_file": "rating_score_table.csv",
+  "csv_sha256": "314ec07738dbab752c4747b1334734add5a14c38fa4b6f56bdbc83d3bda5f79c",
+  "csv_roundtrip_valid": true,
+  "missing_scores": 0,
+  "interpretation": "Published BEST-slot-average groups versus mean score on this chart; not a score-to-chart-rating formula.",
+  "derivation": {
+    "mode": "offline_reparse",
+    "source_folder": "5ca773f93eddfada_MAS",
+    "source_manifest_sha256": "688c059464fca03d2cc42a1aa4c622b09327e5c75e6e4784b4da66304399a937",
+    "parsed_at": "2026-12-28T00:54:12.950177+08:00",
+    "source_fetches": 0,
+    "notes": "Original capture metadata and bytes retained. The archived HTML statistics for this difficulty were parsed locally."
+  }
+}

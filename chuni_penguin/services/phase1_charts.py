@@ -3,13 +3,17 @@
 import asyncio
 import hashlib
 import json
+import sys
 import time
+from copy import copy
+from dataclasses import replace
 from pathlib import Path
 
+from chuni_penguin.services import chunirec_lifecycle
+from chuni_penguin.services.chart_identity import load_catalog, resolve_chart
 from chuni_penguin.services.distribution_source import (
     DistributionUnavailable,
     collect_source,
-    source_id,
     validate_snapshot,
 )
 from chuni_penguin.services.rating_runtime import RatingRuntime
@@ -22,6 +26,34 @@ DIFFICULTIES = {
     "MAS": "MASTER",
     "ULT": "ULTIMA",
 }
+
+
+def _cached_origin(worker, song, difficulty, native_id):
+    existing = worker.read_snapshot(song, difficulty)
+    if existing is None:
+        return None
+    try:
+        return validate_snapshot(
+            existing["path"],
+            title=song.title,
+            difficulty=difficulty,
+            native_id=native_id,
+        )
+    except (OSError, ValueError, KeyError, DistributionUnavailable):
+        return None
+
+
+def _archive_for_snapshot(archive, hashes):
+    # Each view can outlive its source when only the other view was refreshed.
+    def read_cached(song, difficulty, detailed):
+        cached = archive.read_cached(song, difficulty, detailed)
+        if cached is not None and cached.get("snapshot_sha256") == hashes:
+            return cached
+        return None
+
+    worker = copy(archive)
+    worker.read_cached = read_cached
+    return worker
 
 
 class Phase1Charts:
@@ -66,7 +98,9 @@ class Phase1Charts:
         self.statistics = [row for row in self.statistics if isinstance(row, dict)]
         self.runtime = None
         self.worker = None
+        self._archive = None
         self.allow_network = allow_network
+        self._catalog = None
         self._inflight = {}
         self._failures = {}
         self._semaphore = asyncio.Semaphore(1)
@@ -145,11 +179,18 @@ class Phase1Charts:
         ]
         return rows[0] if len(rows) == 1 else None
 
-    async def analysis(self, chart):
+    async def analysis(self, chart, *, detailed: bool = True):
+        if self._catalog is None and not self._closed:
+            self._catalog = await asyncio.to_thread(load_catalog)
         if self._closed:
             raise DistributionUnavailable("統計服務已關閉，請重新開啟歌曲介面。")
-        native_id = source_id(chart)
-        key = (chart.song_id, chart.difficulty, native_id)
+        # Reject inconsistent chart metadata before sharing a job or a failure.
+        rec = resolve_chart(chart, catalog=self._catalog).rec
+        if not rec.confirmed or rec.id is None:
+            msg = "No verified Chunirec mapping for this chart."
+            raise DistributionUnavailable(msg)
+        native_id = rec.id
+        key = (chart.song_id, chart.difficulty, native_id, detailed)
         failed = self._failures.get(key)
         if failed and time.monotonic() < failed[0]:
             raise DistributionUnavailable(failed[1])
@@ -157,7 +198,7 @@ class Phase1Charts:
         if task is None:
             if len(self._inflight) >= 8:
                 raise DistributionUnavailable("成績分佈的處理佇列已滿，請稍後重試。")
-            task = asyncio.create_task(self._analyze_one(chart, native_id))
+            task = asyncio.create_task(self._analyze_one(chart, native_id, detailed))
             self._inflight[key] = task
 
             def cleanup(completed):
@@ -188,11 +229,11 @@ class Phase1Charts:
                 raise ValueError("Statistics snapshot changed; review required")
         return path
 
-    async def _analyze_one(self, chart, native_id):
+    async def _analyze_one(self, chart, native_id, detailed):
         async with self._semaphore:
-            return await self._produce_analysis(chart, native_id)
+            return await self._produce_analysis(chart, native_id, detailed)
 
-    async def _produce_analysis(self, chart, native_id):
+    async def _produce_analysis(self, chart, native_id, detailed):
         if self.worker is None:
             self.runtime = RatingRuntime(self.root / "vendor/rating_bot")
             settings = self.runtime.module("config").Settings(
@@ -204,57 +245,56 @@ class Phase1Charts:
                 queue_limit=8,
             )
             self.worker = self.runtime.module("service").ChartService(settings)
+            # Read older sources through the same worker checks and locks. Passing an
+            # archive as a new seed would overwrite its original cache timestamp.
+            self._archive = copy(self.worker)
+            self._archive.settings = replace(settings, cache_ttl=sys.maxsize)
         self.runtime.assert_unchanged()
         difficulty = DIFFICULTIES[chart.difficulty]
         song = self.runtime.catalog.Song(
             str(chart.song_id), chart.song.title, (difficulty,)
         )
-        existing = self.worker.read_snapshot(song, difficulty)
-        snapshot = existing["path"] if existing else None
+        worker = self.worker
         kind = "cache"
-        try:
-            if snapshot is not None:
-                validate_snapshot(
-                    snapshot,
+        seed = None
+        origin = _cached_origin(worker, song, difficulty, native_id)
+        online = self.allow_network and not chunirec_lifecycle.ended()
+        if origin is None and online:
+            try:
+                seed = await collect_source(
+                    self.root,
                     title=song.title,
                     difficulty=difficulty,
                     native_id=native_id,
                 )
-        except (OSError, ValueError, KeyError, DistributionUnavailable):
-            snapshot = None
-        seed = None
-        if snapshot is None:
-            if self.allow_network:
-                try:
-                    snapshot = await collect_source(
-                        self.root,
-                        title=song.title,
-                        difficulty=difficulty,
-                        native_id=native_id,
-                    )
-                    kind = "live"
-                except (DistributionUnavailable, TimeoutError):
-                    snapshot = self._bundled_snapshot(chart)
-                    kind = "bundled"
-                    if snapshot is None:
-                        raise DistributionUnavailable(
-                            "Chunirec 統計暫時無法取得，請稍後重新選擇「成績分佈」重試。"
-                        ) from None
-            else:
-                snapshot = self._bundled_snapshot(chart)
+                kind = "live"
+            except (DistributionUnavailable, TimeoutError):
+                pass
+        if origin is None and seed is None and self._archive is not None:
+            origin = _cached_origin(self._archive, song, difficulty, native_id)
+            if origin is not None:
+                worker = _archive_for_snapshot(self._archive, origin["hashes"])
+                kind = "archive"
+        if origin is None:
+            if seed is None:
+                seed = self._bundled_snapshot(chart)
                 kind = "bundled"
-            if snapshot is None:
-                raise DistributionUnavailable("離線模式沒有這張譜面的統計快照。")
-            seed = snapshot
-        origin = validate_snapshot(
-            snapshot, title=song.title, difficulty=difficulty, native_id=native_id
-        )
+            if seed is None:
+                message = (
+                    "Chunirec 統計暫時無法取得，請稍後重新選擇「成績分佈」重試。"
+                    if online
+                    else "離線模式沒有這張譜面的統計快照。"
+                )
+                raise DistributionUnavailable(message)
+            origin = validate_snapshot(
+                seed, title=song.title, difficulty=difficulty, native_id=native_id
+            )
         bundled = self.statistic_for(chart)
-        if kind == "cache" and bundled and origin["hashes"] == bundled["hashes"]:
+        if seed is None and bundled and origin["hashes"] == bundled["hashes"]:
             kind = "bundled"
         origin["source_kind"] = kind
         try:
-            result = await self.worker.get_chart(song, difficulty, seed, detailed=True)
+            result = await worker.get_chart(song, difficulty, seed, detailed=detailed)
         except self.runtime.module("service").ChartError as error:
             if "門檻" in str(error) or "統計" in str(error):
                 message = (
@@ -265,9 +305,17 @@ class Phase1Charts:
             else:
                 message = "成績分佈產圖失敗，請稍後重新選擇此功能重試。"
             raise DistributionUnavailable(message) from error
+        if (
+            result.get("cache_hit")
+            and result.get("snapshot_sha256") != origin["hashes"]
+        ):
+            message = "統計來源與所選歌曲／難度不一致，未顯示這份資料。"
+            raise DistributionUnavailable(message)
         image = Path(result["image"]).resolve()
         if not image.is_relative_to((self.root / "data/cache/statistics").resolve()):
             raise ValueError("Unexpected analysis output")
+        origin["view_mode"] = result.get("view_mode", "full" if detailed else "focus")
+        origin["numeric_summary"] = result.get("numeric_summary", {})
         return origin, await asyncio.to_thread(image.read_bytes)
 
     async def close(self):

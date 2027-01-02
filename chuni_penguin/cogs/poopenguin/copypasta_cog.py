@@ -60,10 +60,10 @@ from discord.ext import commands
 
 from chuni_penguin.ui.dismiss import dismiss_message
 from chuni_penguin.ui.owner_view import bind_owner_view
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language
 
-from .config import load_settings
 from .copypasta_manager import CopypastaError, CopypastaManager, extract_placeholders
-from .i18n import get_guild_language, t
+from .i18n import t
 
 # How many copypasta types are shown per page in the `!copypasta list` menu.
 COPYPASTA_PAGE_SIZE = 5
@@ -159,9 +159,9 @@ class CopypastaMenu(discord.ui.View):
 
         self.previous_button.label = t(language, "Previous", "上一頁")
         self.next_button.label = t(language, "Next", "下一頁")
-        self.jump_button.label = t(language, "🔢 Jump", "🔢 跳頁")
-        self.search_button.label = t(language, "🔍 Search", "🔍 搜尋")
-        self.clear_button.label = t(language, "Clear Search", "清除搜尋")
+        self.jump_button.label = t(language, "Jump", "跳頁")
+        self.search_button.label = t(language, "Search", "搜尋")
+        self.clear_button.label = t(language, "Clear", "清除搜尋")
         self.close_button.label = t(language, "Close", "關閉")
 
         bind_owner_view(self, ctx.author.id, ctx=ctx)
@@ -175,9 +175,18 @@ class CopypastaMenu(discord.ui.View):
         start = self.current_page * self.page_size
         page_items = self.filtered_items[start:start + self.page_size]
 
+        self.clear_items()
+        if total_pages > 1:
+            for button in (self.previous_button, self.next_button, self.jump_button):
+                self.add_item(button)
+        self.add_item(self.search_button)
+        if self.search_term:
+            self.add_item(self.clear_button)
+        self.add_item(self.close_button)
+
         title = t(self.language, "Copypasta Types", "迷因文本類型")
         if self.search_term:
-            title += t(self.language, f' — search: "{self.search_term}"', f"－搜尋：「{self.search_term}」")
+            title += f" · {self.search_term[:100]}"
 
         embed = discord.Embed(title=title, color=discord.Color.blue())
 
@@ -187,8 +196,7 @@ class CopypastaMenu(discord.ui.View):
         else:
             for type_id, s in page_items:
                 enabled = s.get("enabled", True)
-                status = t(self.language, "✅ enabled", "✅ 已啟用") if enabled else \
-                    t(self.language, "❌ disabled", "❌ 已停用")
+                status = t(self.language, "On", "啟用") if enabled else t(self.language, "Off", "停用")
                 count = len(s.get("templates", []))
                 placeholders = s.get("placeholders") or ["text"]
                 # This is the union of placeholders across every template
@@ -197,15 +205,14 @@ class CopypastaMenu(discord.ui.View):
                 needed = " ".join(f"{{{name}}}" for name in placeholders)
                 embed.add_field(
                     name=type_id,
-                    value=f"{status} | {count} template(s) | up to: {needed}",
+                    value=t(self.language,
+                        f"{status} · Templates {count} · {needed}",
+                        f"{status} · {count} 個模板 · {needed}"),
                     inline=False
                 )
 
-        embed.set_footer(text=t(self.language,
-            f"Page {self.current_page + 1}/{total_pages} | {len(self.filtered_items)} type(s) | "
-            f"Use `!copypasta info <type>` for full details.",
-            f"第 {self.current_page + 1}/{total_pages} 頁 | 共 {len(self.filtered_items)} 個類型 | "
-            f"使用 `!copypasta info <類型>` 查看完整詳情。"))
+        if total_pages > 1:
+            embed.set_footer(text=f"{self.current_page + 1}/{total_pages}")
         return embed
 
     async def apply_search(self, interaction: discord.Interaction, term: str):
@@ -377,7 +384,7 @@ class CopypastaTemplateSelect(discord.ui.Select):
     def __init__(self, menu: "CopypastaInfoMenu"):
         self.menu = menu
         super().__init__(
-            placeholder=t(menu.language, "Pick a template to generate...", "選擇一個模板來生成..."),
+            placeholder=t(menu.language, "Choose a template", "選擇模板"),
             options=self._build_options(), row=2)
 
     def _build_options(self):
@@ -440,8 +447,8 @@ class CopypastaInfoMenu(discord.ui.View):
 
         self.previous_button.label = t(language, "Previous", "上一頁")
         self.next_button.label = t(language, "Next", "下一頁")
-        self.jump_button.label = t(language, "🔢 Jump", "🔢 跳頁")
-        self.random_button.label = t(language, "🎲 Random", "🎲 隨機")
+        self.jump_button.label = t(language, "Jump", "跳頁")
+        self.random_button.label = t(language, "Random", "隨機")
         self.close_button.label = t(language, "Close", "關閉")
 
         if self._total_pages() <= 1:
@@ -468,18 +475,11 @@ class CopypastaInfoMenu(discord.ui.View):
         start = self.current_page * TEMPLATE_PAGE_SIZE
         page_templates = self.templates[start:start + TEMPLATE_PAGE_SIZE]
 
-        placeholders = self.s.get("placeholders") or ["text"]
-        needed = " ".join(f"{{{name}}}" for name in placeholders)
-
         embed = discord.Embed(
-            title=t(self.language, f"Copypasta Type: {self.type_id}", f"迷因文本類型：{self.type_id}"),
+            title=self.type_id,
+            description=t(self.language, "Enabled", "已啟用") if self.s.get("enabled", True)
+                else t(self.language, "Disabled", "已停用"),
             color=discord.Color.blue()
-        )
-        embed.add_field(
-            name=t(self.language, "Status", "狀態"),
-            value=t(self.language, "Enabled", "已啟用") if self.s.get("enabled", True)
-            else t(self.language, "Disabled", "已停用"),
-            inline=False
         )
         if page_templates:
             # Discord hard-caps every embed field's `value` at 1024
@@ -508,15 +508,8 @@ class CopypastaInfoMenu(discord.ui.View):
                 value=t(self.language, "(no templates)", "（無模板）"),
                 inline=False
             )
-        embed.set_footer(text=t(self.language,
-            f"Template page {self.current_page + 1}/{total_pages} | {len(self.templates)} template(s) total | "
-            f"Pick one below to generate it (only asks for what that template needs), or hit Random for a "
-            f"random one, same as: !copypasta {self.type_id} <value for {needed}> (values needed vary by "
-            f"which template gets picked). Generating either way closes this menu.",
-            f"模板第 {self.current_page + 1}/{total_pages} 頁 | 共 {len(self.templates)} 個模板 | "
-            f"從下方選擇一個來生成（只會詢問該模板實際需要的值），或按「隨機」隨機生成一個，等同於："
-            f"!copypasta {self.type_id} <對應 {needed} 的值>（實際所需的值視隨機抽中的模板而定）。"
-            f"無論哪種方式生成後，此選單都會自動關閉。"))
+        if total_pages > 1:
+            embed.set_footer(text=f"{self.current_page + 1}/{total_pages}")
         return embed
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -586,7 +579,7 @@ class CopypastaCog(commands.Cog, name="copypasta"):
         self._last_used = {}
 
     def _lang(self, ctx):
-        return get_guild_language(load_settings(), ctx.guild.id)
+        return get_chunithm_language(ctx)
 
     def _resolve_type(self, type_str: str) -> str:
         return TYPE_ALIASES.get(type_str.lower(), type_str.lower())
@@ -595,7 +588,7 @@ class CopypastaCog(commands.Cog, name="copypasta"):
         return ctx.guild is not None
 
     async def cog_command_error(self, ctx, error):
-        language = self._lang(ctx) if ctx.guild else "english"
+        language = self._lang(ctx)
         if isinstance(error, commands.CheckFailure):
             await ctx.send(t(language,
                 "You need administrator permissions to manage copypasta types.",
@@ -603,8 +596,7 @@ class CopypastaCog(commands.Cog, name="copypasta"):
             return
         if isinstance(error, commands.MissingRequiredArgument):
             await ctx.send(t(language,
-                f"Missing argument: `{error.param.name}`. Use `!help copypasta` for usage.",
-                f"缺少參數：`{error.param.name}`。使用 `!help copypasta` 查看用法。"))
+                f"Missing `{error.param.name}`.", f"缺少 `{error.param.name}`。"))
             return
         if isinstance(error.__cause__, CopypastaError) or isinstance(error, CopypastaError):
             msg = str(error.__cause__ or error)
@@ -643,18 +635,11 @@ class CopypastaCog(commands.Cog, name="copypasta"):
             if types:
                 names = ", ".join(f"`{n}`" for n in sorted(types))
                 await ctx.send(t(language,
-                    f"Usage: `!copypasta <type> <value1> [value2 ...]`. Available types: {names}.\n"
-                    f"Example: `!copypasta tag @User`, `!copypasta activity digging`, `!copypasta song a song`.\n"
-                    f"Types with more than one `{{placeholder}}` need one value per placeholder, in order "
-                    f"(see `!copypasta info <type>`).",
-                    f"用法：`!copypasta <類型> <值1> [值2 ...]`。可用類型：{names}。\n"
-                    f"示例：`!copypasta tag @User`、`!copypasta activity digging`、`!copypasta song a song`。\n"
-                    f"若該類型的模板有多於一個 `{{佔位符}}`，需依序提供對應數量的值"
-                    f"（見 `!copypasta info <類型>`）。"))
+                    f"`{ctx.clean_prefix}copypasta <type> <values>`\n{names}",
+                    f"`{ctx.clean_prefix}copypasta <類型> <內容>`\n{names}"))
             else:
                 await ctx.send(t(language,
-                    "No copypasta types exist yet. An admin can create one with `!copypasta create <type>`.",
-                    "尚未建立任何迷因文本類型。管理員可使用 `!copypasta create <類型>` 建立。"))
+                    "No copypasta types yet.", "暫無迷因文本。"))
             return
 
         type_id = self._resolve_type(type)
@@ -662,8 +647,7 @@ class CopypastaCog(commands.Cog, name="copypasta"):
 
         if not value_list:
             await ctx.send(t(language,
-                f"Missing argument: at least one value. Usage: `!copypasta {type} <value1> [value2 ...]`.",
-                f"缺少參數：至少需要一個值。用法：`!copypasta {type} <值1> [值2 ...]`。"))
+                f"Enter a value for `{type}`.", f"請填入 `{type}` 的內容。"))
             return
 
         key = (ctx.guild.id, type_id)
@@ -716,9 +700,7 @@ class CopypastaCog(commands.Cog, name="copypasta"):
         type_id = type.lower()
         self.manager.create_type(type_id)
         await ctx.send(t(language,
-            f"Created copypasta type `{type_id}`. Add templates with "
-            f"`!copypasta add {type_id} <template with {{text}} in it>`.",
-            f"已建立迷因文本類型 `{type_id}`。使用 `!copypasta add {type_id} <包含 {{text}} 的模板>` 新增模板。"))
+            f"Created `{type_id}`.", f"已建立迷因文本 `{type_id}`。"))
 
     @copypasta.command(name="delete", description="Deletes a copypasta type entirely.")
     @app_commands.describe(type="Copypasta type to delete")

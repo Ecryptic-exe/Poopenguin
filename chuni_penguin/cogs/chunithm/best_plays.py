@@ -6,6 +6,7 @@ import itertools
 import math
 import random
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, Optional, cast
@@ -56,19 +57,18 @@ from chuni_penguin.types import (
 )
 from chuni_penguin.ui import B30N20View, B30View, FriendCodeOfferView
 from chuni_penguin.utils import AsyncTemporaryFile
-from chuni_penguin.utils.chunithm_i18n import ui_text
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 from chuni_penguin.utils.misc import Reversor
 
 if TYPE_CHECKING:
     from chuni_penguin.bot import ChuniBot
 
 
-def _b50_heading(ctx, profile: Profile, source: str) -> str:
+def _b50_heading(profile: Profile) -> str:
     name = discord.utils.escape_markdown(
         discord.utils.escape_mentions(profile.username), ignore_links=False
     )
-    fetched = discord.utils.format_dt(datetime.now(UTC), style="f")
-    return ui_text(ctx, "**Best 50** · {0} · {1}\n讀取時間 {2}", name, source, fetched)
+    return f"**Best 50** · {name}"
 
 
 class BestPlaysCog(commands.Cog, name="BestPlays"):
@@ -90,7 +90,8 @@ class BestPlaysCog(commands.Cog, name="BestPlays"):
         return await cache.ensure(records)
 
     async def cog_load(self):
-        (CACHE_DIR / "b50").mkdir(parents=True, exist_ok=True)
+        with suppress(OSError):
+            (CACHE_DIR / "b50").mkdir(parents=True, exist_ok=True)
 
     async def _best50_ongeki(
         self,
@@ -135,7 +136,7 @@ class BestPlaysCog(commands.Cog, name="BestPlays"):
             generation_timestamp = datetime.now(UTC).strftime("%Y-%m-%d_%H-%M-%S")
 
             await ctx.respond_or_edit(
-                content=_b50_heading(ctx, profile, source),
+                content=_b50_heading(profile),
                 files=[
                     discord.File(
                         f,
@@ -340,7 +341,25 @@ class BestPlaysCog(commands.Cog, name="BestPlays"):
         classic: bool,
         source: str,
     ):
-        heading = _b50_heading(ctx, profile, source)
+        heading = _b50_heading(profile)
+        compact = getattr(ctx, "_standalone_ui", False)
+        if compact:
+            language = get_chunithm_language(ctx)
+            if not records and not new_records:
+                await ctx.respond_or_edit(
+                    t(language, "No Best 50 scores yet.", "尚無 Best 50 成績。"),
+                    ephemeral=True,
+                )
+                return
+            if current_rating is not None:
+                heading += f" · Rating **{current_rating:.2f}**"
+            counts = f"{len(records)}/{record_slots}"
+            if new_records is not None:
+                counts = (
+                    f"{t(language, 'Old', '舊曲')} {counts} · "
+                    f"{t(language, 'New', '新曲')} {len(new_records)}/{new_record_slots}"
+                )
+            heading += f"\n{counts}"
         if classic:
             if new_records is not None:
                 view = B30N20View(
@@ -384,6 +403,7 @@ class BestPlaysCog(commands.Cog, name="BestPlays"):
             user_config=user_config,
             uncross_verse=uncross_verse,
             theme=theme,
+            compact=compact,
         )
 
     async def _send_best_plays_image(

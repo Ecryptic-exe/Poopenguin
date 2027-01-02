@@ -101,7 +101,6 @@ async def dismiss_message(interaction, view, owner_id, *, ctx=None):
 
 class CloseView(discord.ui.View):
     _panel_own_navigation = True
-    _menu_navigation_disabled = True
 
     def __init__(self, owner_id, *, ctx=None):
         super().__init__(timeout=600)
@@ -111,6 +110,18 @@ class CloseView(discord.ui.View):
         bind_owner_view(self, owner_id, ctx=ctx)
 
 
+def standalone_ui(ctx, view=None):
+    """These responses own their controls; account subpages still use the panel."""
+    if getattr(ctx, "_standalone_ui", False) or getattr(view, "_standalone_ui", False):
+        return True
+    name = getattr(getattr(ctx, "command", None), "name", None)
+    if name in ("ask", "pick", "rng", "rcg", "dailyupdate"):
+        return True
+    return name in ("b50", "recent", "compare") and not getattr(
+        ctx, "_panel_edit", False
+    )
+
+
 def ensure_close(view, owner_id, *, ctx=None):
     """Add exactly one close action after a view finishes rebuilding controls."""
     if getattr(view, "_embed_closed", False):
@@ -118,9 +129,8 @@ def ensure_close(view, owner_id, *, ctx=None):
     from .owner_view import bind_owner_view
 
     bind_owner_view(view, owner_id, ctx=ctx)
-    from .navigation import add_back_button
-
-    add_back_button(ctx, view)
+    if standalone_ui(ctx, view):
+        return view
     if any(
         isinstance(item, discord.ui.Button)
         and (isinstance(item, CloseButton) or item.label in ("關閉", "Close"))
@@ -144,7 +154,6 @@ def ensure_close(view, owner_id, *, ctx=None):
         raise ValueError("Embed controls must reserve one slot for the close button")
     button.row = row
     view.add_item(button)
-    bind_owner_view(view, owner_id, ctx=ctx)
     return view
 
 
@@ -154,6 +163,8 @@ def close_response(ctx, kwargs):
     if kwargs.get("embed") is None and not kwargs.get("embeds") and view is None:
         return kwargs
     if view is None:
+        if standalone_ui(ctx):
+            return kwargs
         view = CloseView(ctx.author.id, ctx=ctx)
     else:
         ensure_close(view, ctx.author.id, ctx=ctx)

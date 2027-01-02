@@ -8,12 +8,32 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import delete, select
 
-from chuni_penguin.database import Chart, PersonalBest, PlayerSource, Song
-from chuni_penguin.services.native_scores import PartialScoreSync, read_native_scores
+from chuni_penguin.adapters.chunithm_net.adapter import complete_score_read
+from chuni_penguin.adapters.errors import AuthenticationError
+from chuni_penguin.database import Cookie, PersonalBest, PlayerSource
+from chuni_penguin.services.mixed_scores import (
+    ImportCatalog,
+    imported_records,
+    personal_best,
+    play_quality,
+    source_key,
+)
+from chuni_penguin.services.native_scores import (
+    AccountChanged,
+    PartialScoreSync,
+    read_native_scores,
+)
+from chuni_penguin.services.net_session import (
+    begin_net_sync,
+    clear_net_session,
+    current_net_session,
+    finish_net_sync,
+    net_identity,
+)
+from chuni_penguin.services.net_sync import SyncBusy, sync_active, sync_slot
 
 
 class SourceError(Exception):
@@ -68,24 +88,25 @@ def clean_records(rows, *, chunilib=False):
         value = raw.get("score")
         if type(value) is not int or not 0 <= value <= 1010000:
             raise SourceError("成績分數超出範圍。")
-        played = raw.get("is_played")
+        played = raw.get("is_played", raw.get("isPlayed") if chunilib else None)
         if played is False or (value == 0 and played is not True):
             continue
-        native = raw.get("idx") if chunilib else raw.get("id")
-        diff = raw.get("difficulty") if chunilib else raw.get("diff")
-        diff = difficulties.get(diff, diff)
+        native = raw.get("idx", raw.get("id")) if chunilib else raw.get("id")
+        diff = raw.get("difficulty", raw.get("diff")) if chunilib else raw.get("diff")
+        if isinstance(diff, str):
+            diff = difficulties.get(diff.strip().capitalize(), diff.strip().upper())
         if (
             not isinstance(native, (str, int))
             or isinstance(native, bool)
-            or not str(native)
+            or not str(native).strip()
             or len(str(native)) > 128
             or diff not in ("BAS", "ADV", "EXP", "MAS", "ULT")
         ):
             raise SourceError("成績缺少來源譜面 ID 或有效難度。")
         title = raw.get("title")
-        if not isinstance(title, str) or not title or len(title) > 500:
+        if not isinstance(title, str) or not title.strip() or len(title) > 500:
             raise SourceError("成績曲名格式不正確。")
-        row = {"id": str(native), "diff": diff, "score": value, "title": title}
+        row = {"id": str(native).strip(), "diff": diff, "score": value, "title": title}
         # Keep only this allowlist. No cookies, names, arbitrary JSON or tokens.
         for name in ("is_clear", "is_fullcombo", "is_alljustice", "updated_at"):
             v = raw.get(name)
@@ -94,8 +115,13 @@ def clean_records(rows, *, chunilib=False):
             elif name != "updated_at" and type(v) is bool:
                 row[name] = v
         if chunilib:
-            row["is_fullcombo"] = raw.get("isFullCombo") is True
-            row["is_alljustice"] = raw.get("isAllJustice") is True
+            for field, camel in (
+                ("is_clear", "isClear"),
+                ("is_fullcombo", "isFullCombo"),
+                ("is_alljustice", "isAllJustice"),
+            ):
+                if type(raw.get(camel)) is bool:
+                    row[field] = raw[camel]
         constant = raw.get("const")
         if (
             not chunilib
@@ -105,8 +131,8 @@ def clean_records(rows, *, chunilib=False):
             and 0 < constant < 20
         ):
             row["source_const"] = constant
-        key = (row["id"], diff)
-        if key not in records or value > records[key]["score"]:
+        key = (source_key(row["id"], chunilib=chunilib), diff)
+        if key not in records or play_quality(row) > play_quality(records[key]):
             records[key] = row
     return list(records.values())
 
@@ -118,7 +144,6 @@ class PlayerSourceService:
         self.transport = transport
         self.locks = defaultdict(asyncio.Lock)
         self._vault = None
-        self._active_native_syncs: set[tuple[int, str]] = set()
 
     @property
     def vault(self):
@@ -131,35 +156,125 @@ class PlayerSourceService:
             return await session.get(PlayerSource, (user_id, source))
 
     def native_sync_active(self, user_id: int) -> bool:
-        return any(owner == user_id for owner, _ in self._active_native_syncs)
+        return sync_active(self.database, user_id)
 
     async def sync_native(self, user_id: int, source: str, network):
-        key = (user_id, source)
-        if key in self._active_native_syncs:
-            msg = "A sync is already in progress for this source. Wait for it to finish."
-            raise SourceError(msg)
-        self._active_native_syncs.add(key)
+        if source != "net":
+            raise SourceError("CHUNITHM-NET is required.")
+        try:
+            with sync_slot(self.database, user_id):
+                return await self._sync_net(user_id, network)
+        except SyncBusy:
+            raise SourceError(
+                "A sync is already in progress. Wait for it to finish."
+            ) from None
 
-        async def save_status(status):
+    async def _sync_net(self, user_id, network):
+        source = "net"
+        key = (user_id, source)
+
+        ticket = begin_net_sync(self.database, user_id)
+        login = select(Cookie.cookie).where(Cookie.discord_id == user_id)
+        async with self.database.read_sessionmaker() as db:
+            original = net_identity(await db.scalar(login))
+        refreshed = profile = None
+
+        def same_login(identity):
+            return identity == original or (
+                refreshed is not None and identity == refreshed
+            )
+
+        async def validate_write(db):
+            # The network context may close before the queued batch is saved.
+            # A new login with the same cookie must also invalidate this sync.
+            if db is not None and not same_login(net_identity(await db.scalar(login))):
+                raise AccountChanged
+            if current_net_session(self.database, user_id) is not ticket:
+                raise AccountChanged
+
+        async def save_status(status, *, rejected=False):
             async def write(db):
                 row = await db.get(PlayerSource, key)
+                identity = net_identity(await db.scalar(login))
+                current = current_net_session(self.database, user_id)
+                marked_expired = (
+                    rejected
+                    and current is not None
+                    and current.rejected
+                    and current.identity == identity
+                )
+                if not same_login(identity) or (
+                    current is not ticket and not marked_expired
+                ):
+                    return False, None
                 if row is None:
                     row = PlayerSource(discord_id=user_id, source=source)
                     db.add(row)
                 row.status = status
                 if status == "synced":
                     row.synced_at = datetime.now(UTC).isoformat()
+                return True, identity
 
-            await self.database.writer.execute_fn(write)
+            pending = self.database.writer.execute_fn(write)
+            try:
+                accepted, identity = await asyncio.shield(pending)
+            except asyncio.CancelledError:
+                await pending
+                raise
+            if not accepted or (
+                status == "synced"
+                and current_net_session(self.database, user_id) is not ticket
+            ):
+                if status == "synced":
+                    raise AccountChanged
+                return
+            finish_net_sync(
+                self.database,
+                user_id,
+                ticket,
+                identity,
+                completed=status == "synced",
+                rejected=rejected,
+                profile=profile,
+            )
 
         try:
-            async with network as client:
-                _, recent, bests = await read_native_scores(client)
+            async with (
+                asyncio.timeout(720),
+                complete_score_read(validate_write=validate_write),
+                network as client,
+            ):
+                if client.discord_id != user_id:
+                    raise SourceError("Only your own NET account can be synced.")
+                try:
+                    profile, recent, bests = await read_native_scores(client)
+                finally:
+                    refreshed = net_identity(getattr(client, "lwp_cookie_jar", None))
+                if not bests:
+                    async with self.database.read_sessionmaker() as session:
+                        previous = await session.scalar(
+                            select(PersonalBest.song_id)
+                            .where(
+                                PersonalBest.discord_id == user_id,
+                                PersonalBest.network == client.NAME,
+                            )
+                            .limit(1)
+                        )
+                    if previous is not None:
+                        raise PartialScoreSync(client.NAME, recent, None)
         except asyncio.CancelledError:
-            await save_status("failed; partial cache possible")
+            await save_status("failed")
             raise
-        except PartialScoreSync:
+        except PartialScoreSync as error:
+            if isinstance(error.__cause__, AuthenticationError):
+                await save_status("failed", rejected=True)
+                raise error.__cause__ from None
             await save_status("partial; recent scores read")
+            raise
+        except AccountChanged:
+            raise
+        except AuthenticationError:
+            await save_status("failed", rejected=True)
             raise
         except Exception:
             await save_status("failed")
@@ -167,109 +282,10 @@ class PlayerSourceService:
         else:
             await save_status("synced")
             return client.NAME, recent, bests
-        finally:
-            self._active_native_syncs.discard(key)
-
-    async def _fetch(self, token, region):
-        if region not in ("jp", "jp2"):
-            raise SourceError("Chunirec 官方目前列出的 region 為 jp / jp2。")
-        try:
-            async with httpx.AsyncClient(
-                transport=self.transport, timeout=20, follow_redirects=False
-            ) as client:
-                output = []
-                for endpoint in ("profile", "showall"):
-                    async with client.stream(
-                        "GET",
-                        f"https://api.chunirec.net/2.0/records/{endpoint}.json",
-                        params={"region": region, "token": token},
-                    ) as response:
-                        if response.status_code != 200:
-                            if response.status_code == 401:
-                                msg = "憑證無效。請重新連結帳號。"
-                                raise InvalidSourceCredential(msg)
-                            messages = {
-                                403: "來源拒絕存取。",
-                                404: "此區域沒有玩家資料。",
-                                429: "來源請求額度已用完，請稍後再試。",
-                            }
-                            raise SourceError(
-                                messages.get(
-                                    response.status_code, "Chunirec 暫時無法讀取。"
-                                )
-                            )
-                        data = bytearray()
-                        async for chunk in response.aiter_bytes():
-                            data.extend(chunk)
-                            if len(data) > 8 * 1024 * 1024:
-                                raise SourceError("來源資料過大。")
-                        output.append(json.loads(data))
-        except (httpx.HTTPError, ValueError):
-            # Request URLs contain token. Never propagate HTTP exceptions.
-            raise SourceError("Chunirec 讀取失敗；未更新成績。") from None
-        profile, records = output
-        if (
-            not isinstance(profile, dict)
-            or type(profile.get("user_id")) is not int
-            or not isinstance(records, dict)
-        ):
-            raise SourceError("Chunirec 回應格式不符；未更新成績。")
-        rating = profile.get("rating")
-        if rating is not None and (
-            type(rating) not in (int, float)
-            or not math.isfinite(rating)
-            or not 0 <= rating < 30
-        ):
-            raise SourceError("Chunirec Rating 格式不符。")
-        return {
-            "account_id": str(profile["user_id"]),
-            "rating": rating,
-            "records": clean_records(records.get("records")),
-            "history_supported": False,
-        }
 
     async def sync_chunirec(self, user_id, *, token=None, region="jp2"):
-        source = f"chunirec:{region}"
-        async with self.locks[user_id]:
-            old = await self.get(user_id, source)
-            using_saved_token = token is None
-            if token is None:
-                if old is None or old.credential is None:
-                    raise SourceError(
-                        "請先用 /account link 綁定自己的 Chunirec Token。"
-                    )
-                token = self.vault.open(old.credential)
-            try:
-                payload = await self._fetch(token, region)
-                if (
-                    old is not None
-                    and old.payload
-                    and json.loads(old.payload)["account_id"] != payload["account_id"]
-                ):
-                    raise SourceError("Token 持有者已變更，請先解除綁定。")
-                await self._save(user_id, source, payload, self.vault.seal(token))
-            except SourceError as error:
-                if old is not None and using_saved_token:
-                    status = (
-                        "failed; invalid credential"
-                        if isinstance(error, InvalidSourceCredential)
-                        else "failed; previous snapshot retained"
-                    )
-                    await self.database.writer.execute_fn(
-                        lambda session: self._status(
-                            session,
-                            user_id,
-                            source,
-                            status,
-                        )
-                    )
-                raise
-            return payload
-
-    async def _status(self, session, user_id, source, status):
-        row = await session.get(PlayerSource, (user_id, source))
-        if row is not None:
-            row.status = status
+        # Stale controls must not open a saved credential or replace an import.
+        raise SourceError("Only CHUNITHM-NET synchronization is available.")
 
     async def import_chunilib(self, user_id, raw: bytes):
         if len(raw) > 5 * 1024 * 1024:
@@ -293,27 +309,11 @@ class PlayerSourceService:
         return payload
 
     async def _save(self, user_id, source, payload, credential):
-        # A's canonical IDs and explicit Chunirec ID column are authoritative.
-        # Chunilib idx is a different namespace: leave unbound until reviewed.
         async with self.database.read_sessionmaker() as session:
-            mapping = {}
-            if source.startswith("chunirec:"):
-                pairs = (
-                    await session.execute(
-                        select(Song.chunirec_id, Chart.difficulty, Song.id).join(Chart)
-                    )
-                ).all()
-                for external_id, difficulty, canonical_id in pairs:
-                    key = (external_id, difficulty)
-                    mapping.setdefault(key, []).append(canonical_id)
-        mapped = []
-        for record in payload["records"]:
-            matches = mapping.get((record["id"], record["diff"]), [])
-            record["song_id"] = matches[0] if len(matches) == 1 else None
-            if record["song_id"] is not None:
-                mapped.append(record)
-        payload["mapped"] = len(mapped)
-        payload["unmapped"] = len(payload["records"]) - len(mapped)
+            catalog = await ImportCatalog.load(
+                session, include_chunilib=source == "chunilib:export"
+            )
+        catalog.bind(source, payload)
         now = datetime.now(UTC).isoformat()
 
         async def write(session):
@@ -322,20 +322,10 @@ class PlayerSourceService:
                     PersonalBest.discord_id == user_id, PersonalBest.network == source
                 )
             )
-            for record in mapped:
-                session.add(
-                    PersonalBest(
-                        discord_id=user_id,
-                        network=source,
-                        song_id=record["song_id"],
-                        difficulty=record["diff"],
-                        score=record["score"],
-                        clear_lamp=1 if record.get("is_clear") else 0,
-                        combo_lamp=2
-                        if record.get("is_alljustice")
-                        else (1 if record.get("is_fullcombo") else 0),
-                    )
-                )
+            for record in payload["records"]:
+                if record["song_id"] is None:
+                    continue
+                session.add(personal_best(user_id, source, record))
             await session.merge(
                 PlayerSource(
                     discord_id=user_id,
@@ -372,10 +362,27 @@ class PlayerSourceService:
                     )
                 )
 
-            await self.database.writer.execute_fn(write)
+            from chuni_penguin.services.net_scores import invalidate_net_database
+
+            pending = self.database.writer.execute_fn(write)
+            try:
+                await asyncio.shield(pending)
+            except asyncio.CancelledError:
+                await pending
+                raise
+            finally:
+                invalidate_net_database(self.database, user_id)
+                if source == "net":
+                    clear_net_session(self.database, user_id)
 
     async def records(self, user_id, source):
-        row = await self.get(user_id, source)
-        if row is None or row.payload is None:
-            raise SourceError("此來源尚無成績，請從 /account 同步或匯入。")
-        return json.loads(row.payload), row
+        if source in ("chunilib:export", "mixed"):
+            async with self.database.read_sessionmaker() as session:
+                projected = await imported_records(session, user_id, source)
+            if projected is not None:
+                return projected
+        else:
+            row = await self.get(user_id, source)
+            if row is not None and row.payload is not None:
+                return json.loads(row.payload), row
+        raise SourceError("此來源尚無成績，請從 /account 同步或匯入。")

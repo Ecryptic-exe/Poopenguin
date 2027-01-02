@@ -78,8 +78,8 @@ async def test_voice_help_descriptions_use_only_the_guild_language():
         await bot.load_extension(EXTENSION)
         ctx = SimpleNamespace(clean_prefix="!", bot=bot)
         for cmd in bot.get_cog("MediaVoice").get_commands():
-            en = build_command_page(ctx, cmd, 1, 1, "english")
-            zh = build_command_page(ctx, cmd, 1, 1, "chinese")
+            en = build_command_page(ctx, cmd, "english")
+            zh = build_command_page(ctx, cmd, "chinese")
             assert not HAN.search(en.description), cmd.name
             assert not any(HAN.search(f.value) for f in en.fields)
             assert HAN.search(zh.description)

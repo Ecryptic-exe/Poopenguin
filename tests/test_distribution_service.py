@@ -1,13 +1,18 @@
 import asyncio
 import json
 import shutil
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from chuni_penguin.services import distribution_source, phase1_charts
+from chuni_penguin.services import (
+    chunirec_lifecycle,
+    distribution_source,
+    phase1_charts,
+)
 from chuni_penguin.services.distribution_source import (
     DistributionUnavailable,
     source_id,
@@ -19,10 +24,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
-def source():
-    entry = json.loads(
+def source(monkeypatch):
+    monkeypatch.setattr(
+        chunirec_lifecycle, "time", lambda: chunirec_lifecycle.SHUTDOWN - 1
+    )
+    entries = json.loads(
         (ROOT / "snapshots/statistics/index.json").read_text(encoding="utf-8")
-    )[0]
+    )
+    entry = next(row for row in entries if row["difficulty"] == "MAS")
     path = ROOT / "snapshots/statistics" / entry["folder"]
     manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     chart = SimpleNamespace(
@@ -140,6 +149,132 @@ async def test_fresh_verified_snapshot_is_reused_without_network(
 
 
 @pytest.mark.asyncio
+async def test_expired_source_survives_outage_and_shutdown_with_original_date(
+    tmp_path, source, monkeypatch
+):
+    runtime = phase1_charts.RatingRuntime(ROOT / "vendor/rating_bot")
+    monkeypatch.setattr(phase1_charts, "RatingRuntime", lambda root: runtime)
+    collector = AsyncMock(side_effect=DistributionUnavailable("maintenance"))
+    monkeypatch.setattr(phase1_charts, "collect_source", collector)
+
+    cache = tmp_path / "data/cache/statistics"
+    shutil.copytree(source.path, cache / "saved")
+    pointer = (
+        cache / "charts" / f"chunilib_{source.chart.song_id}_MASTER" / "source.json"
+    )
+    pointer.parent.mkdir(parents=True)
+    original_time = time.time() - 86401
+    record = {
+        "song_id": str(source.chart.song_id),
+        "difficulty": "MASTER",
+        "cached_at": original_time,
+        "snapshot_relative": "saved",
+        "snapshot_sha256": source.entry["hashes"],
+    }
+    pointer.write_text(json.dumps(record), encoding="utf-8")
+    service = phase1_charts.Phase1Charts(tmp_path, allow_network=True)
+    try:
+        focus, picture = await service.analysis(source.chart, detailed=False)
+        collector.assert_awaited_once()
+        assert focus["source_kind"] == "archive" and focus["view_mode"] == "focus"
+        assert focus["observed_at"].startswith("2026-10-04")
+        assert picture.startswith(b"\x89PNG")
+        assert (
+            json.loads(pointer.read_text(encoding="utf-8"))["cached_at"]
+            == original_time
+        )
+        assert service.worker.settings.cache_ttl == 86400
+
+        monkeypatch.setattr(
+            chunirec_lifecycle, "time", lambda: chunirec_lifecycle.SHUTDOWN
+        )
+        full, picture = await service.analysis(source.chart)
+        assert full["source_kind"] == "archive" and full["view_mode"] == "full"
+        assert full["numeric_summary"]["compact_lines"]
+        assert full["observed_at"] == focus["observed_at"]
+        assert picture.startswith(b"\x89PNG")
+        assert (
+            json.loads(pointer.read_text(encoding="utf-8"))["cached_at"]
+            == original_time
+        )
+
+        source.chart.song.chunirec_id = "0000000000000000"
+        with pytest.raises(DistributionUnavailable):
+            await service.analysis(source.chart)
+        collector.assert_awaited_once()
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_expired_plot_is_redrawn_from_the_newer_archived_view(
+    tmp_path, source, monkeypatch
+):
+    runtime = phase1_charts.RatingRuntime(ROOT / "vendor/rating_bot")
+    monkeypatch.setattr(phase1_charts, "RatingRuntime", lambda root: runtime)
+    clock = Mock(return_value=time.time())
+    monkeypatch.setattr(runtime.module("service"), "time", SimpleNamespace(time=clock))
+
+    newer = tmp_path / "newer"
+    shutil.copytree(source.path, newer)
+    manifest_path = newer / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    updated = "2026-10-08T12:00:00+08:00"
+    manifest["fetches"][0]["retrieved_at"] = updated
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    collector = AsyncMock(side_effect=[source.path, newer])
+    monkeypatch.setattr(phase1_charts, "collect_source", collector)
+    service = phase1_charts.Phase1Charts(tmp_path, allow_network=True)
+    try:
+        initial, _ = await service.analysis(source.chart, detailed=False)
+        clock.return_value += 86401
+        full, _ = await service.analysis(source.chart)
+        assert initial["hashes"] != full["hashes"]
+        assert full["observed_at"] == updated
+        original_time = clock.return_value
+
+        clock.return_value += 86401
+        monkeypatch.setattr(
+            chunirec_lifecycle, "time", lambda: chunirec_lifecycle.SHUTDOWN
+        )
+        focus, picture = await service.analysis(source.chart, detailed=False)
+        assert focus["source_kind"] == "archive" and focus["view_mode"] == "focus"
+        assert picture.startswith(b"\x89PNG")
+        assert focus["observed_at"] == updated
+        folder = (
+            tmp_path
+            / "data/cache/statistics/charts"
+            / f"chunilib_{source.chart.song_id}_MASTER"
+        )
+        pointer = folder / "latest_focus.json"
+        latest = json.loads(pointer.read_text(encoding="utf-8"))
+        assert latest["snapshot_sha256"] == full["hashes"]
+        assert latest["source_cached_at"] == original_time
+
+        clock.return_value += 60
+        assert await service.analysis(source.chart, detailed=False) == (focus, picture)
+        assert json.loads(pointer.read_text(encoding="utf-8")) == latest
+        assert collector.await_count == 2
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_worker_returning_a_cached_plot_with_foreign_hashes_is_rejected(
+    tmp_path, source
+):
+    service = service_with_worker(tmp_path, source, cached={"path": source.path})
+    service.worker.get_chart.return_value.update(
+        cache_hit=True, snapshot_sha256={"manifest.json": "0" * 64}
+    )
+    try:
+        with pytest.raises(DistributionUnavailable, match="不一致"):
+            await service.analysis(source.chart, detailed=False)
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
 async def test_mismatched_cached_native_id_is_replaced_before_rendering(
     tmp_path, source, monkeypatch
 ):
@@ -245,3 +380,39 @@ async def test_cancelling_source_collector_kills_and_reaps_its_subprocess(
         await task
     process.kill.assert_called_once()
     assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_two_views_share_one_catalog_fetch_but_return_their_own_plot(
+    tmp_path, source, monkeypatch
+):
+    service = service_with_worker(tmp_path, source)
+    collector = AsyncMock(return_value=source.path)
+    monkeypatch.setattr(phase1_charts, "collect_source", collector)
+
+    async def render(song, difficulty, seed, *, detailed):
+        service.worker.read_snapshot.return_value = {"path": source.path}
+        mode = "full" if detailed else "focus"
+        image = tmp_path / "data/cache/statistics" / f"{mode}.png"
+        image.write_bytes(mode.encode())
+        return {
+            "image": image,
+            "view_mode": mode,
+            "numeric_summary": {"compact_lines": ["Spread", "Advantage"]},
+        }
+
+    service.worker.get_chart.side_effect = render
+    try:
+        focus, full = await asyncio.gather(
+            service.analysis(source.chart, detailed=False),
+            service.analysis(source.chart),
+        )
+        assert focus[1] == b"focus" and full[1] == b"full"
+        assert focus[0]["view_mode"] == "focus" and full[0]["view_mode"] == "full"
+        assert focus[0]["numeric_summary"]["compact_lines"] == [
+            "Spread",
+            "Advantage",
+        ]
+        assert collector.await_count == 1
+    finally:
+        await service.close()

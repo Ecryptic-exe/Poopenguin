@@ -1,0 +1,136 @@
+{
+  "viewer": {
+    "url": "https://sdvx.in/chunithm/_/viewer.js",
+    "bytes": 32910,
+    "sha256": "26c209dc8ab8ab56c82df099cb5191e42d309e6a5378324195588edc88daf2c8",
+    "lines": [
+      54,
+      154,
+      158,
+      195,
+      213,
+      675,
+      701,
+      702,
+      703,
+      704
+    ]
+  },
+  "metadata": [
+    {
+      "url": "https://sdvx.in/chunithm/10/bg/10071bg.webp",
+      "status": 206,
+      "observed_at": "2027-01-02T04:48:11+00:00",
+      "content_type": "image/webp",
+      "modified": "Fri, 23 Oct 2026 07:52:20 GMT",
+      "entity_tag": "\"82c6-65e7d4281f500\"",
+      "range": "bytes 0-63/33478",
+      "kind": "VP8X",
+      "container_bytes": 33478,
+      "dimensions": [
+        4450,
+        1968
+      ]
+    },
+    {
+      "url": "https://sdvx.in/chunithm/10/obj/data10071mst.webp",
+      "status": 206,
+      "observed_at": "2027-01-02T04:48:11+00:00",
+      "content_type": "image/webp",
+      "modified": "Fri, 23 Oct 2026 06:27:00 GMT",
+      "entity_tag": "\"38271a-65e7c1154f500\"",
+      "range": "bytes 0-63/3680026",
+      "kind": "VP8X",
+      "container_bytes": 3680026,
+      "dimensions": [
+        4450,
+        1968
+      ]
+    },
+    {
+      "url": "https://sdvx.in/chunithm/10/bg/10071bar.webp",
+      "status": 206,
+      "observed_at": "2027-01-02T04:48:12+00:00",
+      "content_type": "image/webp",
+      "modified": "Fri, 23 Oct 2026 07:52:20 GMT",
+      "entity_tag": "\"8204-65e7d4281f500\"",
+      "range": "bytes 0-63/33284",
+      "kind": "VP8X",
+      "container_bytes": 33284,
+      "dimensions": [
+        4450,
+        1968
+      ]
+    },
+    {
+      "url": "https://sdvx.in/chunithm/10/obj/mrr10071mst.webp",
+      "status": 206,
+      "observed_at": "2027-01-02T04:48:12+00:00",
+      "content_type": "image/webp",
+      "modified": "Fri, 23 Oct 2026 06:40:58 GMT",
+      "entity_tag": "\"38b010-65e7c4347d280\"",
+      "range": "bytes 0-63/3715088",
+      "kind": "VP8X",
+      "container_bytes": 3715088,
+      "dimensions": [
+        4450,
+        1968
+      ]
+    }
+  ],
+  "test_type": "Read first 64 bytes per response only, no live bot or player traffic",
+  "HEAD_only": [
+    {
+      "url": "https://sdvx.in/chunithm/end/obj/data01052end2.webp",
+      "status": 200,
+      "mime": "text/html"
+    },
+    {
+      "url": "https://sdvx.in/chunithm/end/obj/data012end.webp",
+      "status": 200,
+      "mime": "image/webp"
+    },
+    {
+      "url": "https://sdvx.in/chunithm/10/obj/data10071bsc.webp",
+      "status": 200,
+      "mime": "text/html"
+    },
+    {
+      "url": "https://sdvx.in/chunithm/10/obj/mrr10071mst.webp",
+      "status": 200,
+      "mime": "image/webp"
+    }
+  ],
+  "other_examples": [
+    {
+      "url": "https://sdvx.in/chunithm/02/obj/data02077mst.webp",
+      "status": 206,
+      "observed_at": "2027-01-02T04:51:37+00:00",
+      "content_type": "image/webp",
+      "modified": "Thu, 22 Oct 2026 05:27:46 GMT",
+      "entity_tag": "\"573b98-65e671fa7d880\"",
+      "range": "bytes 0-63/5716888",
+      "kind": "VP8X",
+      "container_bytes": 5716888,
+      "dimensions": [
+        5850,
+        1584
+      ]
+    },
+    {
+      "url": "https://sdvx.in/chunithm/03/obj/data03038mst.webp",
+      "status": 206,
+      "observed_at": "2027-01-02T04:51:38+00:00",
+      "content_type": "image/webp",
+      "modified": "Thu, 22 Oct 2026 07:23:34 GMT",
+      "entity_tag": "\"76691e-65e68bdc9e980\"",
+      "range": "bytes 0-63/7760158",
+      "kind": "VP8X",
+      "container_bytes": 7760158,
+      "dimensions": [
+        6050,
+        1584
+      ]
+    }
+  ]
+}

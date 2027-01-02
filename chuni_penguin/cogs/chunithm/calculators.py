@@ -29,7 +29,7 @@ from chuni_penguin.ui import ChartCardEmbed
 from chuni_penguin.ui.autocomplete import song_title_choices
 from chuni_penguin.ui.border import BorderView
 from chuni_penguin.utils import floor_to_ndp
-from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, ui_text
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
 if TYPE_CHECKING:
     from chuni_penguin.bot import ChuniBot
@@ -67,55 +67,41 @@ class CalculatorsCog(commands.Cog, name="Calculators"):
         note_distance_1000 = int(240000 * 1000 / bpm / note_density)
         crit_overlap_1000 = max(66667 - note_distance_1000, 0)
         jus_overlap_1000 = max(133333 - note_distance_1000, 0)
-        res = ui_text(
-            ctx,
-            "At **{0}** BPM, the distance between two **1/{1}** notes is `{2}ms`.",
-            bpm,
-            note_density,
-            note_distance_1000 // 100 / 10,
+        language = get_chunithm_language(ctx)
+        res = (
+            f"**{bpm} BPM · 1/{note_density}** · {note_distance_1000 // 100 / 10} ms\n"
+            f"{t(language, 'Overlap', '重疊時間')} · JC {crit_overlap_1000 // 100 / 10} ms"
+            f" · J {jus_overlap_1000 // 100 / 10} ms"
         )
-        res += ui_text(
-            ctx,
-            "\n- The JUSTICE CRITICAL overlap duration is `{0}ms`",
-            crit_overlap_1000 // 100 / 10,
-        )
-        res += ui_text(
-            ctx,
-            "\n- The JUSTICE overlap duration is `{0}ms`",
-            jus_overlap_1000 // 100 / 10,
-        )
-
         if crit_overlap_1000 > 0:
-            res += ui_text(
-                ctx,
-                "\n\n:white_check_mark: If these notes appear vertically, you can rub the ground slider and will not get JUSTICE and below.",
-            )
+            res += t(language, "\nSame lane · Slide for JC", "\n同軌擦鍵 · 可達 JC")
         elif jus_overlap_1000 > 0:
-            res += ui_text(
-                ctx,
-                "\n\n:warning: If these notes appear vertically and you rub the ground slider, you will not get ATTACK but you might get JUSTICE.",
+            res += t(
+                language,
+                "\nSame lane · Sliding may give JUSTICE",
+                "\n同軌擦鍵 · 可能出 JUSTICE",
             )
         else:
-            res += ui_text(
-                ctx,
-                "\n\n:x: If these notes appear vertically, you might get ATTACK if you rub the ground slider.",
+            res += t(
+                language,
+                "\nSame lane · Sliding may give ATTACK",
+                "\n同軌擦鍵 · 可能出 ATTACK",
             )
 
         if crit_overlap_1000 > 16667:
-            res += ui_text(
-                ctx,
-                '\n:white_check_mark: If these notes appear in different lanes, you can tap both of them at the same time ("anmitsu" technique) and get JUSTICE CRITICAL for both notes during the JUSTICE CRITICAL overlap duration.',
+            res += t(
+                language,
+                "\nDifferent lanes · Both taps can hit JC together",
+                "\n異軌同押 · 可同時取得 JC",
             )
         elif jus_overlap_1000 > 16667:
-            res += ui_text(
-                ctx,
-                "\n:warning: If these notes appear in different lanes and you tap both of them at the same time, you are very likely to get JUSTICE or ATTACK therefore it is not recommended.",
+            res += t(
+                language,
+                "\nDifferent lanes · Tapping together risks JUSTICE or ATTACK",
+                "\n異軌同押 · 容易出 JUSTICE 或 ATTACK",
             )
         else:
-            res += ui_text(
-                ctx,
-                "\n:x: If these notes appear in different lanes, you should tap them individually since the notes are too far from each other.",
-            )
+            res += t(language, "\nDifferent lanes · Tap separately", "\n異軌 · 分開按")
 
         await ctx.reply(res, mention_author=False)
 
@@ -138,14 +124,11 @@ class CalculatorsCog(commands.Cog, name="Calculators"):
         """
 
         if chart_constant is None and score < 900000:
-            res = ui_text(
-                ctx,
-                "Rating calculation for scores below 900,000 is dependent on chart constant.",
+            res = t(
+                get_chunithm_language(ctx),
+                "Enter a chart constant for scores below 900,000.",
+                "低於 900,000 分請填寫譜面定數。",
             )
-            res += ui_text(
-                ctx, "\nPlease specify chart constant to view detailed calculations."
-            )
-            # (You really should just git gud though)
             await ctx.reply(res, mention_author=False)
             return
 
@@ -162,29 +145,26 @@ class CalculatorsCog(commands.Cog, name="Calculators"):
             const_text = ""
         else:
             rating = calculate_rating(score, chart_constant)
-            const_text = ui_text(
-                ctx, " on a chart with chart constant **{0}**", chart_constant
-            )
+            const_text = f" · {ui_text(ctx, '定數 {0}', chart_constant)}"
 
         sign = ""
         if chart_constant is None and rating > 0:
             sign = "+"
 
-        res = ui_text(ctx, "A score of **{0}**{1} will give:", score, const_text)
-        res += f"\n- Rating: **{sign}{floor_to_ndp(rating, 2)}**"
+        res = f"**{score:,}**{const_text}\nRating **{sign}{floor_to_ndp(rating, 2)}**"
 
         if chart_constant is not None:
             overpower_max = calculate_overpower_max(chart_constant)
             overpower_max_floored = floor_to_ndp(overpower_max, 2)
 
             if score == 1010000:
-                res += f"\n- OVER POWER: **{overpower_max_floored} / {overpower_max_floored} (100.00%)**"
+                res += f"\nOP **{overpower_max_floored} / {overpower_max_floored} (100.00%)**"
             elif score < 500000:
-                res += f"\n- OVER POWER: **0.00 / {overpower_max_floored} (0.00%)**"
+                res += f"\nOP **0.00 / {overpower_max_floored} (0.00%)**"
             else:
                 overpower_base = calculate_overpower_base(score, chart_constant)
 
-                res += "\n- OVER POWER:"
+                res += "\nOP"
 
                 if score >= 1000000:
                     overpower_ap = calculate_play_overpower(
@@ -193,7 +173,7 @@ class CalculatorsCog(commands.Cog, name="Calculators"):
                     overpower_ap_percentage = floor_to_ndp(
                         overpower_ap / overpower_max * 100, 2
                     )
-                    res += f"\n  - AJ: **{overpower_ap} / {overpower_max_floored} ({overpower_ap_percentage}%)**"
+                    res += f"\nAJ  **{overpower_ap} / {overpower_max_floored} ({overpower_ap_percentage}%)**"
 
                 overpower_fc = calculate_play_overpower(
                     overpower_base, ComboLamp.full_combo
@@ -205,14 +185,8 @@ class CalculatorsCog(commands.Cog, name="Calculators"):
                     overpower_base / overpower_max * 100, 2
                 )
 
-                res += f"\n  - FC: **{overpower_fc} / {overpower_max_floored} ({overpower_fc_percentage}%)**"
-                res += ui_text(
-                    ctx,
-                    "\n  - Non-FC: **{0} / {1} ({2}%)**",
-                    overpower_base,
-                    overpower_max_floored,
-                    overpower_base_percentage,
-                )
+                res += f"\nFC  **{overpower_fc} / {overpower_max_floored} ({overpower_fc_percentage}%)**"
+                res += f"\n{ui_text(ctx, '非 FC')}  **{overpower_base} / {overpower_max_floored} ({overpower_base_percentage}%)**"
 
         await ctx.reply(res, mention_author=False)
 
@@ -235,7 +209,7 @@ class CalculatorsCog(commands.Cog, name="Calculators"):
         """
 
         chart_constant = round(chart_constant, 2)
-        res = ui_text(ctx, "Calculation for chart constant **{0}**:", chart_constant)
+        res = f"**{ui_text(ctx, '定數 {0}', chart_constant)}**\n"
         if mode == "aj":
             separator = "-------------------------"
             res += ui_text(ctx, "```  Score |         OP (AJ)\n{0}", separator)
@@ -307,7 +281,7 @@ class CalculatorsCog(commands.Cog, name="Calculators"):
         """
 
         rating = round(rating, 2)
-        res = ui_text(ctx, "Score required to achieve **{0:.2f}** play rating:", rating)
+        res = f"{ui_text(ctx, '目標 Rating')} **{rating:.2f}**"
         res += ui_text(ctx, "\n```Const |   Score\n---------------")
 
         chart_constant_10 = int(rating - 3) * 10
@@ -431,7 +405,11 @@ class CalculatorsCog(commands.Cog, name="Calculators"):
 
                 if chart.maxcombo is None:
                     song = chart.song
-                    msg = f"We currently don't have note counts for {escape_markdown(song.title)} [{chart.difficulty}]. Try using `{ctx.clean_prefix}border <notecount>` instead."
+                    msg = t(
+                        get_chunithm_language(ctx),
+                        f"No note count for **{escape_markdown(song.title)}** [{chart.difficulty}]. Enter the total instead.",
+                        f"**{escape_markdown(song.title)}** [{chart.difficulty}] 缺少物量。請直接填寫總物量。",
+                    )
 
                     raise commands.CommandError(msg)
 

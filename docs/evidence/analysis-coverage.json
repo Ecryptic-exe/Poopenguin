@@ -1,0 +1,2258 @@
+{
+  "additional_rec": [
+    {
+      "aj": 643,
+      "average": null,
+      "complete_groups": 28,
+      "constant_verified": true,
+      "counts": [
+        152,
+        657,
+        778,
+        884,
+        938,
+        984
+      ],
+      "date": "2026-10-04T13:23:27.982804+08:00",
+      "difficulty": "ADV",
+      "fc": 865,
+      "focus_precheck_minima": [],
+      "groups": 29,
+      "id": "d661823a5d82ae83",
+      "issues": [
+        "missing_avg:149"
+      ],
+      "local_constant": 7.5,
+      "model_blocked": false,
+      "players": 1000,
+      "players_only_minima": [
+        50
+      ],
+      "precheck_minima": [
+        50
+      ],
+      "song_id": 90,
+      "source_constant": 7.5,
+      "title": "L'épisode"
+    },
+    {
+      "aj": 532,
+      "average": null,
+      "complete_groups": 28,
+      "constant_verified": true,
+      "counts": [
+        210,
+        540,
+        572,
+        590,
+        600,
+        613
+      ],
+      "date": "2026-10-04T13:23:27.982804+08:00",
+      "difficulty": "BAS",
+      "fc": 577,
+      "focus_precheck_minima": [],
+      "groups": 28,
+      "id": "d661823a5d82ae83",
+      "issues": [],
+      "local_constant": 4.0,
+      "model_blocked": false,
+      "players": 622,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 90,
+      "source_constant": 4.0,
+      "title": "L'épisode"
+    },
+    {
+      "aj": 508,
+      "average": null,
+      "complete_groups": 27,
+      "constant_verified": true,
+      "counts": [
+        232,
+        508,
+        546,
+        553,
+        559,
+        575
+      ],
+      "date": "2026-10-04T12:00:15.586742+08:00",
+      "difficulty": "BAS",
+      "fc": 541,
+      "focus_precheck_minima": [],
+      "groups": 29,
+      "id": "c3303447de557bb2",
+      "issues": [
+        "missing_avg:149",
+        "missing_avg:151"
+      ],
+      "local_constant": 4.0,
+      "model_blocked": false,
+      "players": 581,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 972,
+      "source_constant": 4.0,
+      "title": "宿星審判"
+    },
+    {
+      "aj": 373,
+      "average": null,
+      "complete_groups": 28,
+      "constant_verified": true,
+      "counts": [
+        179,
+        378,
+        393,
+        400,
+        405,
+        412
+      ],
+      "date": "2026-10-04T13:25:53.472788+08:00",
+      "difficulty": "ADV",
+      "fc": 393,
+      "focus_precheck_minima": [],
+      "groups": 28,
+      "id": "819a7247b0f6ef65",
+      "issues": [],
+      "local_constant": 6.0,
+      "model_blocked": false,
+      "players": 417,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2035,
+      "source_constant": 6.0,
+      "title": "XL TECHNO -More Dance Remix-"
+    },
+    {
+      "aj": 324,
+      "average": null,
+      "complete_groups": 24,
+      "constant_verified": true,
+      "counts": [
+        238,
+        325,
+        326,
+        327,
+        327,
+        329
+      ],
+      "date": "2026-10-04T13:25:53.472788+08:00",
+      "difficulty": "BAS",
+      "fc": 326,
+      "focus_precheck_minima": [],
+      "groups": 29,
+      "id": "819a7247b0f6ef65",
+      "issues": [
+        "missing_avg:149",
+        "missing_avg:151",
+        "missing_avg:152",
+        "missing_avg:153",
+        "missing_avg:154",
+        "mismatched_rank_groups"
+      ],
+      "local_constant": 2.0,
+      "model_blocked": true,
+      "players": 333,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2035,
+      "source_constant": 2.0,
+      "title": "XL TECHNO -More Dance Remix-"
+    },
+    {
+      "aj": 290,
+      "average": null,
+      "complete_groups": 28,
+      "constant_verified": true,
+      "counts": [
+        155,
+        300,
+        325,
+        342,
+        354,
+        382
+      ],
+      "date": "2026-10-04T12:00:14.121304+08:00",
+      "difficulty": "ADV",
+      "fc": 317,
+      "focus_precheck_minima": [],
+      "groups": 28,
+      "id": "379e125c378792dd",
+      "issues": [],
+      "local_constant": 8.0,
+      "model_blocked": false,
+      "players": 399,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2660,
+      "source_constant": 8.0,
+      "title": "What's up? Pop!"
+    },
+    {
+      "aj": 230,
+      "average": null,
+      "complete_groups": 24,
+      "constant_verified": true,
+      "counts": [
+        158,
+        233,
+        235,
+        236,
+        237,
+        237
+      ],
+      "date": "2026-10-04T12:00:14.121304+08:00",
+      "difficulty": "BAS",
+      "fc": 234,
+      "focus_precheck_minima": [],
+      "groups": 27,
+      "id": "379e125c378792dd",
+      "issues": [
+        "missing_avg:151",
+        "missing_avg:154",
+        "missing_avg:155",
+        "mismatched_rank_groups"
+      ],
+      "local_constant": 4.0,
+      "model_blocked": true,
+      "players": 249,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2660,
+      "source_constant": 4.0,
+      "title": "What's up? Pop!"
+    },
+    {
+      "aj": 197,
+      "average": null,
+      "complete_groups": 23,
+      "constant_verified": true,
+      "counts": [
+        125,
+        200,
+        205,
+        206,
+        206,
+        206
+      ],
+      "date": "2026-10-04T13:33:47.817999+08:00",
+      "difficulty": "ADV",
+      "fc": 206,
+      "focus_precheck_minima": [],
+      "groups": 26,
+      "id": "5b5402d31e6ee21e",
+      "issues": [
+        "missing_avg:155",
+        "missing_avg:157",
+        "missing_avg:158",
+        "missing_byr:153:1007718"
+      ],
+      "local_constant": 7.0,
+      "model_blocked": true,
+      "players": 206,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2765,
+      "source_constant": 7.0,
+      "title": "ずんずんサファリ"
+    },
+    {
+      "aj": 196,
+      "average": null,
+      "complete_groups": 21,
+      "constant_verified": true,
+      "counts": [
+        166,
+        196,
+        196,
+        197,
+        197,
+        197
+      ],
+      "date": "2026-10-04T13:33:47.817999+08:00",
+      "difficulty": "BAS",
+      "fc": 196,
+      "focus_precheck_minima": [],
+      "groups": 23,
+      "id": "5b5402d31e6ee21e",
+      "issues": [
+        "missing_avg:155",
+        "missing_avg:157",
+        "missing_byr:150:1009976",
+        "missing_byr:153:1009951"
+      ],
+      "local_constant": 3.0,
+      "model_blocked": true,
+      "players": 198,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2765,
+      "source_constant": 3.0,
+      "title": "ずんずんサファリ"
+    },
+    {
+      "aj": 538,
+      "average": null,
+      "complete_groups": 28,
+      "constant_verified": false,
+      "counts": [
+        112,
+        692,
+        876,
+        998,
+        1073,
+        1115
+      ],
+      "date": "2026-10-04T13:33:47.817999+08:00",
+      "difficulty": "EXP",
+      "fc": 694,
+      "focus_precheck_minima": [],
+      "groups": 29,
+      "id": "5b5402d31e6ee21e",
+      "issues": [
+        "missing_avg:149",
+        "constant_unverified"
+      ],
+      "local_constant": 11.1,
+      "model_blocked": false,
+      "players": 1127,
+      "players_only_minima": [
+        50
+      ],
+      "precheck_minima": [
+        50
+      ],
+      "song_id": 2765,
+      "source_constant": 11.1,
+      "title": "ずんずんサファリ"
+    },
+    {
+      "aj": 263,
+      "average": null,
+      "complete_groups": 26,
+      "constant_verified": true,
+      "counts": [
+        138,
+        281,
+        291,
+        301,
+        309,
+        316
+      ],
+      "date": "2026-10-04T12:00:12.353557+08:00",
+      "difficulty": "ADV",
+      "fc": 282,
+      "focus_precheck_minima": [],
+      "groups": 27,
+      "id": "18f873c982981e92",
+      "issues": [
+        "missing_avg:154"
+      ],
+      "local_constant": 8.0,
+      "model_blocked": false,
+      "players": 319,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2799,
+      "source_constant": 8.0,
+      "title": "キミとボクへの葬送歌"
+    },
+    {
+      "aj": 239,
+      "average": null,
+      "complete_groups": 23,
+      "constant_verified": true,
+      "counts": [
+        158,
+        241,
+        245,
+        245,
+        245,
+        245
+      ],
+      "date": "2026-10-04T12:00:12.353557+08:00",
+      "difficulty": "BAS",
+      "fc": 243,
+      "focus_precheck_minima": [],
+      "groups": 27,
+      "id": "18f873c982981e92",
+      "issues": [
+        "missing_avg:151",
+        "missing_avg:152",
+        "missing_avg:153",
+        "missing_avg:154",
+        "missing_byr:150:1009918",
+        "mismatched_rank_groups"
+      ],
+      "local_constant": 4.0,
+      "model_blocked": true,
+      "players": 246,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2799,
+      "source_constant": 4.0,
+      "title": "キミとボクへの葬送歌"
+    },
+    {
+      "aj": 508,
+      "average": null,
+      "complete_groups": 27,
+      "constant_verified": false,
+      "counts": [
+        142,
+        691,
+        827,
+        865,
+        877,
+        881
+      ],
+      "date": "2026-10-04T12:00:14.952466+08:00",
+      "difficulty": "ADV",
+      "fc": 748,
+      "focus_precheck_minima": [],
+      "groups": 28,
+      "id": "75c604a367a648bb",
+      "issues": [
+        "missing_avg:149",
+        "missing_byr:150:1008919",
+        "constant_unverified"
+      ],
+      "local_constant": 11.0,
+      "model_blocked": true,
+      "players": 881,
+      "players_only_minima": [
+        50
+      ],
+      "precheck_minima": [],
+      "song_id": 2880,
+      "source_constant": 11.0,
+      "title": "輪廻玲々"
+    },
+    {
+      "aj": 408,
+      "average": null,
+      "complete_groups": 27,
+      "constant_verified": true,
+      "counts": [
+        194,
+        418,
+        424,
+        436,
+        440,
+        444
+      ],
+      "date": "2026-10-04T12:00:14.952466+08:00",
+      "difficulty": "BAS",
+      "fc": 424,
+      "focus_precheck_minima": [],
+      "groups": 28,
+      "id": "75c604a367a648bb",
+      "issues": [
+        "missing_avg:152"
+      ],
+      "local_constant": 6.0,
+      "model_blocked": false,
+      "players": 451,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2880,
+      "source_constant": 6.0,
+      "title": "輪廻玲々"
+    },
+    {
+      "aj": 716,
+      "average": null,
+      "complete_groups": 28,
+      "constant_verified": false,
+      "counts": [
+        27,
+        1689,
+        3350,
+        4439,
+        4972,
+        5211
+      ],
+      "date": "2026-10-04T12:00:14.952466+08:00",
+      "difficulty": "EXP",
+      "fc": 1843,
+      "focus_precheck_minima": [
+        50,
+        100
+      ],
+      "groups": 29,
+      "id": "75c604a367a648bb",
+      "issues": [
+        "missing_avg:149",
+        "constant_unverified",
+        "constant_mismatch"
+      ],
+      "local_constant": 14.4,
+      "model_blocked": false,
+      "players": 5264,
+      "players_only_minima": [
+        50,
+        100,
+        200
+      ],
+      "precheck_minima": [
+        50,
+        100,
+        200
+      ],
+      "song_id": 2880,
+      "source_constant": 14.3,
+      "title": "輪廻玲々"
+    },
+    {
+      "aj": 201,
+      "average": null,
+      "complete_groups": 20,
+      "constant_verified": true,
+      "counts": [
+        106,
+        209,
+        212,
+        213,
+        215,
+        215
+      ],
+      "date": "2026-10-04T12:00:16.486420+08:00",
+      "difficulty": "ADV",
+      "fc": 211,
+      "focus_precheck_minima": [],
+      "groups": 25,
+      "id": "54d0313d8b11d3bc",
+      "issues": [
+        "missing_avg:153",
+        "missing_avg:154",
+        "missing_avg:155",
+        "missing_avg:157",
+        "missing_avg:158",
+        "missing_byr:150:1009785"
+      ],
+      "local_constant": 8.0,
+      "model_blocked": true,
+      "players": 215,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2888,
+      "source_constant": 8.0,
+      "title": "hyperreality"
+    },
+    {
+      "aj": 190,
+      "average": null,
+      "complete_groups": 22,
+      "constant_verified": true,
+      "counts": [
+        127,
+        191,
+        192,
+        192,
+        192,
+        192
+      ],
+      "date": "2026-10-04T12:00:16.486420+08:00",
+      "difficulty": "BAS",
+      "fc": 191,
+      "focus_precheck_minima": [],
+      "groups": 27,
+      "id": "54d0313d8b11d3bc",
+      "issues": [
+        "missing_avg:152",
+        "missing_avg:153",
+        "missing_avg:154",
+        "missing_avg:155",
+        "missing_avg:158",
+        "missing_byr:150:1009934",
+        "mismatched_rank_groups"
+      ],
+      "local_constant": 5.0,
+      "model_blocked": true,
+      "players": 195,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2888,
+      "source_constant": 5.0,
+      "title": "hyperreality"
+    },
+    {
+      "aj": 204,
+      "average": null,
+      "complete_groups": 22,
+      "constant_verified": true,
+      "counts": [
+        136,
+        207,
+        208,
+        208,
+        209,
+        209
+      ],
+      "date": "2026-10-04T12:00:18.586987+08:00",
+      "difficulty": "ADV",
+      "fc": 208,
+      "focus_precheck_minima": [],
+      "groups": 27,
+      "id": "5ca773f93eddfada",
+      "issues": [
+        "missing_avg:151",
+        "missing_avg:152",
+        "missing_avg:153",
+        "missing_avg:154",
+        "missing_avg:155",
+        "missing_byr:150:1009925",
+        "mismatched_rank_groups"
+      ],
+      "local_constant": 7.0,
+      "model_blocked": true,
+      "players": 209,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2892,
+      "source_constant": 7.0,
+      "title": "Kaleidoscope"
+    },
+    {
+      "aj": 195,
+      "average": null,
+      "complete_groups": 21,
+      "constant_verified": true,
+      "counts": [
+        167,
+        195,
+        198,
+        198,
+        198,
+        198
+      ],
+      "date": "2026-10-04T12:00:18.586987+08:00",
+      "difficulty": "BAS",
+      "fc": 197,
+      "focus_precheck_minima": [],
+      "groups": 27,
+      "id": "5ca773f93eddfada",
+      "issues": [
+        "missing_avg:151",
+        "missing_avg:152",
+        "missing_avg:153",
+        "missing_avg:154",
+        "missing_avg:155",
+        "missing_avg:158",
+        "missing_byr:150:1009979",
+        "mismatched_rank_groups"
+      ],
+      "local_constant": 3.0,
+      "model_blocked": true,
+      "players": 198,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2892,
+      "source_constant": 3.0,
+      "title": "Kaleidoscope"
+    },
+    {
+      "aj": 141,
+      "average": null,
+      "complete_groups": 24,
+      "constant_verified": true,
+      "counts": [
+        90,
+        144,
+        148,
+        149,
+        149,
+        149
+      ],
+      "date": "2026-10-04T12:00:17.986337+08:00",
+      "difficulty": "ADV",
+      "fc": 149,
+      "focus_precheck_minima": [],
+      "groups": 28,
+      "id": "e39c2f821d9046c9",
+      "issues": [
+        "missing_avg:151",
+        "missing_avg:152",
+        "missing_avg:154",
+        "missing_avg:155"
+      ],
+      "local_constant": 6.0,
+      "model_blocked": false,
+      "players": 149,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2907,
+      "source_constant": 6.0,
+      "title": "AiAe"
+    },
+    {
+      "aj": 134,
+      "average": null,
+      "complete_groups": 19,
+      "constant_verified": true,
+      "counts": [
+        102,
+        134,
+        134,
+        135,
+        135,
+        135
+      ],
+      "date": "2026-10-04T12:00:17.986337+08:00",
+      "difficulty": "BAS",
+      "fc": 134,
+      "focus_precheck_minima": [],
+      "groups": 24,
+      "id": "e39c2f821d9046c9",
+      "issues": [
+        "missing_avg:154",
+        "missing_avg:155",
+        "missing_avg:157",
+        "missing_avg:158",
+        "missing_avg:160",
+        "missing_byr:150:1009970"
+      ],
+      "local_constant": 3.0,
+      "model_blocked": true,
+      "players": 135,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2907,
+      "source_constant": 3.0,
+      "title": "AiAe"
+    },
+    {
+      "aj": 273,
+      "average": null,
+      "complete_groups": 28,
+      "constant_verified": true,
+      "counts": [
+        77,
+        360,
+        412,
+        427,
+        436,
+        436
+      ],
+      "date": "2026-10-04T12:00:12.347813+08:00",
+      "difficulty": "ADV",
+      "fc": 382,
+      "focus_precheck_minima": [],
+      "groups": 29,
+      "id": "169110c4439d3bb2",
+      "issues": [
+        "missing_avg:149"
+      ],
+      "local_constant": 9.0,
+      "model_blocked": false,
+      "players": 438,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2919,
+      "source_constant": 9.0,
+      "title": "轆轤首"
+    },
+    {
+      "aj": 241,
+      "average": null,
+      "complete_groups": 27,
+      "constant_verified": true,
+      "counts": [
+        98,
+        251,
+        272,
+        282,
+        291,
+        299
+      ],
+      "date": "2026-10-04T12:00:12.347813+08:00",
+      "difficulty": "BAS",
+      "fc": 261,
+      "focus_precheck_minima": [],
+      "groups": 28,
+      "id": "169110c4439d3bb2",
+      "issues": [
+        "missing_avg:152"
+      ],
+      "local_constant": 5.0,
+      "model_blocked": false,
+      "players": 303,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2919,
+      "source_constant": 5.0,
+      "title": "轆轤首"
+    },
+    {
+      "aj": 89,
+      "average": null,
+      "complete_groups": 25,
+      "constant_verified": true,
+      "counts": [
+        25,
+        116,
+        135,
+        155,
+        174,
+        177
+      ],
+      "date": "2026-10-04T12:00:17.084433+08:00",
+      "difficulty": "ADV",
+      "fc": 123,
+      "focus_precheck_minima": [],
+      "groups": 25,
+      "id": "47ee8e8878f5fb30",
+      "issues": [
+        "missing_byr:150:1008437"
+      ],
+      "local_constant": 9.0,
+      "model_blocked": true,
+      "players": 179,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2966,
+      "source_constant": 9.0,
+      "title": "月葬"
+    },
+    {
+      "aj": 82,
+      "average": null,
+      "complete_groups": 25,
+      "constant_verified": true,
+      "counts": [
+        38,
+        87,
+        87,
+        87,
+        88,
+        88
+      ],
+      "date": "2026-10-04T12:00:17.084433+08:00",
+      "difficulty": "BAS",
+      "fc": 87,
+      "focus_precheck_minima": [],
+      "groups": 26,
+      "id": "47ee8e8878f5fb30",
+      "issues": [
+        "missing_avg:153",
+        "missing_byr:150:1009938",
+        "mismatched_rank_groups"
+      ],
+      "local_constant": 5.0,
+      "model_blocked": true,
+      "players": 88,
+      "players_only_minima": [],
+      "precheck_minima": [],
+      "song_id": 2966,
+      "source_constant": 5.0,
+      "title": "月葬"
+    },
+    {
+      "aj": 384,
+      "average": null,
+      "complete_groups": 26,
+      "constant_verified": false,
+      "counts": [
+        8,
+        956,
+        1581,
+        1831,
+        1956,
+        2006
+      ],
+      "date": "2026-10-04T12:00:17.084433+08:00",
+      "difficulty": "EXP",
+      "fc": 916,
+      "focus_precheck_minima": [],
+      "groups": 28,
+      "id": "47ee8e8878f5fb30",
+      "issues": [
+        "missing_avg:149",
+        "missing_avg:152",
+        "missing_byr:150:982155",
+        "constant_unverified"
+      ],
+      "local_constant": 14.3,
+      "model_blocked": true,
+      "players": 2012,
+      "players_only_minima": [
+        50,
+        100,
+        200
+      ],
+      "precheck_minima": [],
+      "song_id": 2966,
+      "source_constant": 14.3,
+      "title": "月葬"
+    }
+  ],
+  "examples": [
+    {
+      "difficulty": "MAS",
+      "lib": {
+        "aj": 59,
+        "average": 1003626,
+        "complete_groups": 18,
+        "constant_verified": true,
+        "counts": [
+          0,
+          246,
+          748,
+          1047,
+          1320,
+          1626
+        ],
+        "date": "2026-10-30",
+        "fc": 233,
+        "focus_precheck_minima": [
+          50,
+          100
+        ],
+        "groups": 18,
+        "id": "2888",
+        "issues": [],
+        "model": {
+          "domain": [
+            17.0,
+            17.4
+          ],
+          "minimum": 100,
+          "p50_advantage_at_17": 0.183176,
+          "points": 5,
+          "population_band_scores_at_17": {
+            "P10": 1008820.426,
+            "P30": 1008175.827,
+            "P5": 1008993.245,
+            "P50": 1007415.881,
+            "P70": 1006579.547
+          },
+          "reason": null,
+          "signals": {
+            "eating_central": {
+              "intervals": [
+                [
+                  17.0,
+                  17.2
+                ]
+              ],
+              "status": "tendency"
+            },
+            "eating_familiar": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "personal_spread": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "relative_specialization": {
+              "intervals": [],
+              "status": "not_triggered"
+            }
+          }
+        },
+        "model_blocked": false,
+        "players": 1650,
+        "players_only_minima": [
+          50,
+          100
+        ],
+        "precheck_minima": [
+          50,
+          100
+        ],
+        "source_constant": 15.2
+      },
+      "local_constant": 15.2,
+      "paired_classes": [
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175,
+        176,
+        177
+      ],
+      "rec": {
+        "aj": 533,
+        "average": null,
+        "complete_groups": 26,
+        "constant_verified": false,
+        "counts": [
+          1,
+          1868,
+          4450,
+          5737,
+          6786,
+          7537
+        ],
+        "date": "2026-10-04T12:00:16.615694+08:00",
+        "fc": 1774,
+        "focus_precheck_minima": [
+          50,
+          100,
+          200
+        ],
+        "groups": 29,
+        "id": "54d0313d8b11d3bc",
+        "issues": [
+          "missing_avg:149",
+          "missing_avg:150",
+          "missing_avg:152",
+          "constant_unverified"
+        ],
+        "model": {
+          "domain": [
+            16.1,
+            17.7
+          ],
+          "minimum": 100,
+          "p50_advantage_at_17": 0.075828,
+          "points": 17,
+          "population_band_scores_at_17": {
+            "P10": 1008660.931,
+            "P30": 1007763.78,
+            "P5": 1008884.688,
+            "P50": 1006879.139,
+            "P70": 1005892.801
+          },
+          "reason": null,
+          "signals": {
+            "eating_central": {
+              "intervals": [
+                [
+                  17.0,
+                  17.2
+                ]
+              ],
+              "status": "tendency"
+            },
+            "eating_familiar": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "personal_spread": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "relative_specialization": {
+              "intervals": [],
+              "status": "not_triggered"
+            }
+          }
+        },
+        "model_blocked": false,
+        "players": 7569,
+        "players_only_minima": [
+          50,
+          100,
+          200
+        ],
+        "precheck_minima": [
+          50,
+          100,
+          200
+        ],
+        "source_constant": 15.2
+      },
+      "reference_classes": [
+        170,
+        171,
+        172,
+        173,
+        174
+      ],
+      "song_id": 2888,
+      "title": "hyperreality"
+    },
+    {
+      "difficulty": "MAS",
+      "lib": {
+        "aj": 4,
+        "average": 999347,
+        "complete_groups": 18,
+        "constant_verified": true,
+        "counts": [
+          0,
+          35,
+          150,
+          319,
+          612,
+          1078
+        ],
+        "date": "2026-10-30",
+        "fc": 47,
+        "focus_precheck_minima": [
+          50,
+          100
+        ],
+        "groups": 18,
+        "id": "2966",
+        "issues": [],
+        "model": {
+          "domain": [
+            17.1,
+            17.3
+          ],
+          "minimum": 100,
+          "p50_advantage_at_17": null,
+          "points": 3,
+          "population_band_scores_at_17": null,
+          "reason": null,
+          "signals": {
+            "eating_central": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "eating_familiar": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "personal_spread": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "relative_specialization": {
+              "intervals": [],
+              "status": "not_triggered"
+            }
+          }
+        },
+        "model_blocked": false,
+        "players": 1110,
+        "players_only_minima": [
+          50,
+          100
+        ],
+        "precheck_minima": [
+          50,
+          100
+        ],
+        "source_constant": 15.5
+      },
+      "local_constant": 15.5,
+      "paired_classes": [
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175,
+        176,
+        177
+      ],
+      "rec": {
+        "aj": 17,
+        "average": null,
+        "complete_groups": 23,
+        "constant_verified": false,
+        "counts": [
+          0,
+          125,
+          654,
+          1177,
+          2022,
+          2849
+        ],
+        "date": "2026-10-04T12:00:17.206563+08:00",
+        "fc": 138,
+        "focus_precheck_minima": [
+          50,
+          100,
+          200
+        ],
+        "groups": 24,
+        "id": "47ee8e8878f5fb30",
+        "issues": [
+          "missing_avg:149",
+          "constant_unverified"
+        ],
+        "model": {
+          "domain": [
+            16.8,
+            17.6
+          ],
+          "minimum": 100,
+          "p50_advantage_at_17": -0.59597,
+          "points": 9,
+          "population_band_scores_at_17": {
+            "P10": 1004339.837,
+            "P30": 1001846.264,
+            "P5": 1005077.841,
+            "P50": 997600.756,
+            "P70": 987935.585
+          },
+          "reason": null,
+          "signals": {
+            "eating_central": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "eating_familiar": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "personal_spread": {
+              "intervals": [
+                [
+                  16.8,
+                  17.0
+                ]
+              ],
+              "status": "tendency"
+            },
+            "relative_specialization": {
+              "intervals": [
+                [
+                  16.8,
+                  17.2
+                ]
+              ],
+              "status": "clear"
+            }
+          }
+        },
+        "model_blocked": false,
+        "players": 2967,
+        "players_only_minima": [
+          50,
+          100,
+          200
+        ],
+        "precheck_minima": [
+          50,
+          100,
+          200
+        ],
+        "source_constant": 15.5
+      },
+      "reference_classes": [
+        171,
+        172,
+        173
+      ],
+      "song_id": 2966,
+      "title": "月葬"
+    },
+    {
+      "difficulty": "EXP",
+      "lib": {
+        "aj": 90,
+        "average": 1004870,
+        "complete_groups": 0,
+        "constant_verified": true,
+        "counts": [
+          2,
+          221,
+          422,
+          560,
+          705,
+          819
+        ],
+        "date": "2026-10-30",
+        "fc": 293,
+        "focus_precheck_minima": [],
+        "groups": 0,
+        "id": "2966",
+        "issues": [
+          "missing_bands"
+        ],
+        "model": {
+          "domain": null,
+          "minimum": 100,
+          "p50_advantage_at_17": null,
+          "points": 0,
+          "population_band_scores_at_17": null,
+          "reason": "model_blocked",
+          "signals": {}
+        },
+        "model_blocked": true,
+        "players": 830,
+        "players_only_minima": [],
+        "precheck_minima": [],
+        "source_constant": 14.3
+      },
+      "local_constant": 14.3,
+      "paired_classes": [],
+      "rec": {
+        "aj": 384,
+        "average": null,
+        "complete_groups": 26,
+        "constant_verified": false,
+        "counts": [
+          8,
+          956,
+          1581,
+          1831,
+          1956,
+          2006
+        ],
+        "date": "2026-10-04T12:00:17.084433+08:00",
+        "fc": 916,
+        "focus_precheck_minima": [],
+        "groups": 28,
+        "id": "47ee8e8878f5fb30",
+        "issues": [
+          "missing_avg:149",
+          "missing_avg:152",
+          "missing_byr:150:982155",
+          "constant_unverified"
+        ],
+        "model": {
+          "domain": null,
+          "minimum": 100,
+          "p50_advantage_at_17": null,
+          "points": 0,
+          "population_band_scores_at_17": null,
+          "reason": "model_blocked",
+          "signals": {}
+        },
+        "model_blocked": true,
+        "players": 2012,
+        "players_only_minima": [
+          50,
+          100,
+          200
+        ],
+        "precheck_minima": [],
+        "source_constant": 14.3
+      },
+      "reference_classes": [],
+      "song_id": 2966,
+      "title": "月葬"
+    },
+    {
+      "difficulty": "EXP",
+      "lib": {
+        "aj": 65,
+        "average": 1002783,
+        "complete_groups": 0,
+        "constant_verified": true,
+        "counts": [
+          1,
+          169,
+          397,
+          674,
+          907,
+          1128
+        ],
+        "date": "2026-10-30",
+        "fc": 237,
+        "focus_precheck_minima": [],
+        "groups": 0,
+        "id": "2880",
+        "issues": [
+          "missing_bands"
+        ],
+        "model": {
+          "domain": null,
+          "minimum": 100,
+          "p50_advantage_at_17": null,
+          "points": 0,
+          "population_band_scores_at_17": null,
+          "reason": "model_blocked",
+          "signals": {}
+        },
+        "model_blocked": true,
+        "players": 1157,
+        "players_only_minima": [],
+        "precheck_minima": [],
+        "source_constant": 14.4
+      },
+      "local_constant": 14.4,
+      "paired_classes": [],
+      "rec": {
+        "aj": 716,
+        "average": null,
+        "complete_groups": 28,
+        "constant_verified": false,
+        "counts": [
+          27,
+          1689,
+          3350,
+          4439,
+          4972,
+          5211
+        ],
+        "date": "2026-10-04T12:00:14.952466+08:00",
+        "fc": 1843,
+        "focus_precheck_minima": [
+          50,
+          100
+        ],
+        "groups": 29,
+        "id": "75c604a367a648bb",
+        "issues": [
+          "missing_avg:149",
+          "constant_unverified",
+          "constant_mismatch"
+        ],
+        "model": {
+          "domain": [
+            16.2,
+            17.6
+          ],
+          "minimum": 100,
+          "p50_advantage_at_17": null,
+          "points": 15,
+          "population_band_scores_at_17": {
+            "P10": 1009381.686,
+            "P30": 1008584.006,
+            "P5": 1009683.565,
+            "P50": 1007996.968,
+            "P70": 1007148.308
+          },
+          "reason": "constant_conflict",
+          "signals": {
+            "eating_central": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "eating_familiar": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "personal_spread": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "relative_specialization": {
+              "intervals": [],
+              "status": "not_triggered"
+            }
+          }
+        },
+        "model_blocked": false,
+        "players": 5264,
+        "players_only_minima": [
+          50,
+          100,
+          200
+        ],
+        "precheck_minima": [
+          50,
+          100,
+          200
+        ],
+        "source_constant": 14.3
+      },
+      "reference_classes": [],
+      "song_id": 2880,
+      "title": "輪廻玲々"
+    },
+    {
+      "difficulty": "MAS",
+      "lib": {
+        "aj": 154,
+        "average": 1003058,
+        "complete_groups": 18,
+        "constant_verified": true,
+        "counts": [
+          5,
+          357,
+          801,
+          1097,
+          1353,
+          1710
+        ],
+        "date": "2026-10-30",
+        "fc": 503,
+        "focus_precheck_minima": [
+          50
+        ],
+        "groups": 18,
+        "id": "2765",
+        "issues": [],
+        "model": {
+          "domain": [
+            16.8,
+            17.4
+          ],
+          "minimum": 100,
+          "p50_advantage_at_17": null,
+          "points": 6,
+          "population_band_scores_at_17": {
+            "P10": 1009134.13,
+            "P30": 1008428.165,
+            "P5": 1009434.942,
+            "P50": 1007828.13,
+            "P70": 1006539.406
+          },
+          "reason": "insufficient_data",
+          "signals": {
+            "eating_central": {
+              "intervals": [],
+              "status": "insufficient_data"
+            },
+            "eating_familiar": {
+              "intervals": [],
+              "status": "insufficient_data"
+            },
+            "personal_spread": {
+              "intervals": [],
+              "status": "insufficient_data"
+            },
+            "relative_specialization": {
+              "intervals": [],
+              "status": "insufficient_data"
+            }
+          }
+        },
+        "model_blocked": false,
+        "players": 1757,
+        "players_only_minima": [
+          50,
+          100
+        ],
+        "precheck_minima": [
+          50,
+          100
+        ],
+        "source_constant": 14.8
+      },
+      "local_constant": 14.8,
+      "paired_classes": [
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175,
+        176,
+        177
+      ],
+      "rec": {
+        "aj": 1601,
+        "average": null,
+        "complete_groups": 28,
+        "constant_verified": false,
+        "counts": [
+          57,
+          3129,
+          6093,
+          7506,
+          8775,
+          9885
+        ],
+        "date": "2026-10-04T13:33:47.940087+08:00",
+        "fc": 3692,
+        "focus_precheck_minima": [
+          50,
+          100,
+          200
+        ],
+        "groups": 29,
+        "id": "5b5402d31e6ee21e",
+        "issues": [
+          "missing_avg:149",
+          "constant_unverified"
+        ],
+        "model": {
+          "domain": [
+            16.1,
+            17.7
+          ],
+          "minimum": 100,
+          "p50_advantage_at_17": null,
+          "points": 17,
+          "population_band_scores_at_17": {
+            "P10": 1009283.998,
+            "P30": 1008507.863,
+            "P5": 1009618.391,
+            "P50": 1007877.37,
+            "P70": 1006659.086
+          },
+          "reason": null,
+          "signals": {
+            "eating_central": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "eating_familiar": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "personal_spread": {
+              "intervals": [],
+              "status": "not_triggered"
+            },
+            "relative_specialization": {
+              "intervals": [],
+              "status": "not_triggered"
+            }
+          }
+        },
+        "model_blocked": false,
+        "players": 9952,
+        "players_only_minima": [
+          50,
+          100,
+          200
+        ],
+        "precheck_minima": [
+          50,
+          100,
+          200
+        ],
+        "source_constant": 14.8
+      },
+      "reference_classes": [
+        168,
+        170,
+        171,
+        172,
+        173,
+        174
+      ],
+      "song_id": 2765,
+      "title": "ずんずんサファリ"
+    },
+    {
+      "difficulty": "EXP",
+      "lib": {
+        "aj": 71,
+        "average": 1004689,
+        "complete_groups": 0,
+        "constant_verified": true,
+        "counts": [
+          3,
+          117,
+          175,
+          207,
+          243,
+          276
+        ],
+        "date": "2026-10-30",
+        "fc": 137,
+        "focus_precheck_minima": [],
+        "groups": 0,
+        "id": "2765",
+        "issues": [
+          "missing_bands"
+        ],
+        "model": {
+          "domain": null,
+          "minimum": 100,
+          "p50_advantage_at_17": null,
+          "points": 0,
+          "population_band_scores_at_17": null,
+          "reason": "model_blocked",
+          "signals": {}
+        },
+        "model_blocked": true,
+        "players": 285,
+        "players_only_minima": [],
+        "precheck_minima": [],
+        "source_constant": 11.1
+      },
+      "local_constant": 11.1,
+      "paired_classes": [],
+      "rec": {
+        "aj": 538,
+        "average": null,
+        "complete_groups": 28,
+        "constant_verified": false,
+        "counts": [
+          112,
+          692,
+          876,
+          998,
+          1073,
+          1115
+        ],
+        "date": "2026-10-04T13:33:47.817999+08:00",
+        "fc": 694,
+        "focus_precheck_minima": [],
+        "groups": 29,
+        "id": "5b5402d31e6ee21e",
+        "issues": [
+          "missing_avg:149",
+          "constant_unverified"
+        ],
+        "model": {
+          "domain": null,
+          "minimum": 100,
+          "p50_advantage_at_17": null,
+          "points": 0,
+          "population_band_scores_at_17": null,
+          "reason": "insufficient_data",
+          "signals": {}
+        },
+        "model_blocked": false,
+        "players": 1127,
+        "players_only_minima": [
+          50
+        ],
+        "precheck_minima": [
+          50
+        ],
+        "source_constant": 11.1
+      },
+      "reference_classes": [],
+      "song_id": 2765,
+      "title": "ずんずんサファリ"
+    }
+  ],
+  "historical_lib_version": "20261022v3",
+  "inputs": {
+    "assets/chart_sources/historical.json": "731f14f0e70ea911c2c6d10b81e414ca88bcbfe969ce85f939b2f9eb50ec7247",
+    "assets/tsaibee/statistics.json": "05ec27586c6756073e7759e26e5a8b5823e0c5bd55ba4024f530a80b5e7aa857",
+    "chuni_penguin/database/seeds/songs.json": "1eb87ff5f2d5452f03d77e6b76a7c81afb7e08221efbc432bccd2b35cafe90a5",
+    "snapshots/statistics/index.json": "9338d0afa43f8b25530ff616da33b3b34df606f1c265cfe7c2de15fe11800c86"
+  },
+  "intersection": {
+    "common_group_pairs": 216,
+    "lib_only": 3298,
+    "observed_both": 24,
+    "observed_union": 3346,
+    "precheck": {
+      "100": {
+        "both_sites": 12,
+        "same_classes": 12,
+        "same_focus_classes": 9
+      },
+      "200": {
+        "both_sites": 0,
+        "same_classes": 0,
+        "same_focus_classes": 0
+      },
+      "50": {
+        "both_sites": 12,
+        "same_classes": 12,
+        "same_focus_classes": 11
+      }
+    },
+    "rec_only": 24,
+    "with_common_groups": 12
+  },
+  "lib": {
+    "band_fields": {
+      "aj": 0,
+      "average": 30816,
+      "counts": 30816,
+      "fc": 0,
+      "players": 30816
+    },
+    "band_rows": 30816,
+    "blocked_by_source": 1608,
+    "by_difficulty": {
+      "EXP": 1608,
+      "MAS": 1608,
+      "ULT": 106
+    },
+    "constant_disagreements": 0,
+    "focus_precheck": {
+      "100": {
+        "candidate_by_difficulty": {
+          "MAS": 152,
+          "ULT": 14
+        },
+        "candidate_charts": 166,
+        "fraction_of_grouped": 0.096849,
+        "fraction_of_observed": 0.04997,
+        "players_and_mean": 166
+      },
+      "200": {
+        "candidate_by_difficulty": {},
+        "candidate_charts": 0,
+        "fraction_of_grouped": 0.0,
+        "fraction_of_observed": 0.0,
+        "players_and_mean": 0
+      },
+      "50": {
+        "candidate_by_difficulty": {
+          "MAS": 408,
+          "ULT": 47
+        },
+        "candidate_charts": 455,
+        "fraction_of_grouped": 0.265461,
+        "fraction_of_observed": 0.136966,
+        "players_and_mean": 455
+      }
+    },
+    "grouped": 1714,
+    "grouped_by_difficulty": {
+      "MAS": 1608,
+      "ULT": 106
+    },
+    "issue_charts": {
+      "missing_bands": 1608
+    },
+    "observed": 3322,
+    "observed_dates": [
+      "2026-10-30"
+    ],
+    "overall_fields": {
+      "aj": 3322,
+      "average": 3322,
+      "counts": 3322,
+      "fc": 3322,
+      "players": 3322
+    },
+    "precheck": {
+      "100": {
+        "candidate_by_difficulty": {
+          "MAS": 635,
+          "ULT": 54
+        },
+        "candidate_charts": 689,
+        "candidate_constant_disagreements": 0,
+        "fraction_of_grouped": 0.401984,
+        "fraction_of_observed": 0.207405,
+        "players_only": 689
+      },
+      "200": {
+        "candidate_by_difficulty": {},
+        "candidate_charts": 0,
+        "candidate_constant_disagreements": 0,
+        "fraction_of_grouped": 0.0,
+        "fraction_of_observed": 0.0,
+        "players_only": 0
+      },
+      "50": {
+        "candidate_by_difficulty": {
+          "MAS": 1571,
+          "ULT": 102
+        },
+        "candidate_charts": 1673,
+        "candidate_constant_disagreements": 0,
+        "fraction_of_grouped": 0.976079,
+        "fraction_of_observed": 0.503612,
+        "players_only": 1673
+      }
+    },
+    "source_constants_verified": 3322
+  },
+  "local_charts": 8316,
+  "rank_discrepancies": [
+    {
+      "cumulative": {},
+      "difficulty": "BAS",
+      "evidence": "snapshots/statistics/819a7247b0f6ef65_MAS/embedded_stats.txt",
+      "exclusive": {
+        "SS+": {
+          "excess": 1,
+          "groups": 2,
+          "overall": 1
+        }
+      },
+      "missing_population": false,
+      "model_blocked": true,
+      "provider": "rec",
+      "song_id": 2035,
+      "title": "XL TECHNO -More Dance Remix-"
+    },
+    {
+      "cumulative": {},
+      "difficulty": "BAS",
+      "evidence": "snapshots/statistics/379e125c378792dd_MAS/embedded_stats.txt",
+      "exclusive": {
+        "SS": {
+          "excess": 1,
+          "groups": 2,
+          "overall": 1
+        },
+        "SSS": {
+          "excess": 1,
+          "groups": 3,
+          "overall": 2
+        }
+      },
+      "missing_population": false,
+      "model_blocked": true,
+      "provider": "rec",
+      "song_id": 2660,
+      "title": "What's up? Pop!"
+    },
+    {
+      "cumulative": {},
+      "difficulty": "BAS",
+      "evidence": "snapshots/statistics/18f873c982981e92_MAS/embedded_stats.txt",
+      "exclusive": {
+        "SSS": {
+          "excess": 1,
+          "groups": 5,
+          "overall": 4
+        }
+      },
+      "missing_population": true,
+      "model_blocked": true,
+      "provider": "rec",
+      "song_id": 2799,
+      "title": "キミとボクへの葬送歌"
+    },
+    {
+      "cumulative": {},
+      "difficulty": "BAS",
+      "evidence": "snapshots/statistics/54d0313d8b11d3bc_MAS/embedded_stats.txt",
+      "exclusive": {
+        "SSS+": {
+          "excess": 1,
+          "groups": 65,
+          "overall": 64
+        }
+      },
+      "missing_population": true,
+      "model_blocked": true,
+      "provider": "rec",
+      "song_id": 2888,
+      "title": "hyperreality"
+    },
+    {
+      "cumulative": {
+        "MAX": {
+          "excess": 4,
+          "groups": 140,
+          "overall": 136
+        }
+      },
+      "difficulty": "ADV",
+      "evidence": "snapshots/statistics/5ca773f93eddfada_MAS/embedded_stats.txt",
+      "exclusive": {
+        "MAX": {
+          "excess": 4,
+          "groups": 140,
+          "overall": 136
+        }
+      },
+      "missing_population": true,
+      "model_blocked": true,
+      "provider": "rec",
+      "song_id": 2892,
+      "title": "Kaleidoscope"
+    },
+    {
+      "cumulative": {},
+      "difficulty": "BAS",
+      "evidence": "snapshots/statistics/5ca773f93eddfada_MAS/embedded_stats.txt",
+      "exclusive": {
+        "SSS+": {
+          "excess": 3,
+          "groups": 31,
+          "overall": 28
+        }
+      },
+      "missing_population": true,
+      "model_blocked": true,
+      "provider": "rec",
+      "song_id": 2892,
+      "title": "Kaleidoscope"
+    },
+    {
+      "cumulative": {
+        "MAX": {
+          "excess": 1,
+          "groups": 39,
+          "overall": 38
+        }
+      },
+      "difficulty": "BAS",
+      "evidence": "snapshots/statistics/47ee8e8878f5fb30_MAS/embedded_stats.txt",
+      "exclusive": {
+        "MAX": {
+          "excess": 1,
+          "groups": 39,
+          "overall": 38
+        }
+      },
+      "missing_population": true,
+      "model_blocked": true,
+      "provider": "rec",
+      "song_id": 2966,
+      "title": "月葬"
+    }
+  ],
+  "raw": {
+    "lib": 3326,
+    "lib_grouped": 1716,
+    "rec_additional": 26,
+    "rec_distinct": 48,
+    "rec_indexed": 22
+  },
+  "rec": {
+    "band_fields": {
+      "aj": 0,
+      "average": 1254,
+      "counts": 1343,
+      "fc": 0,
+      "players": 1343
+    },
+    "band_rows": 1343,
+    "blocked_by_source": 14,
+    "by_difficulty": {
+      "ADV": 12,
+      "BAS": 12,
+      "EXP": 12,
+      "MAS": 12
+    },
+    "constant_disagreements": 1,
+    "focus_precheck": {
+      "100": {
+        "candidate_by_difficulty": {
+          "EXP": 4,
+          "MAS": 12
+        },
+        "candidate_charts": 16,
+        "fraction_of_grouped": 0.333333,
+        "fraction_of_observed": 0.333333,
+        "players_and_mean": 16
+      },
+      "200": {
+        "candidate_by_difficulty": {
+          "EXP": 2,
+          "MAS": 12
+        },
+        "candidate_charts": 14,
+        "fraction_of_grouped": 0.291667,
+        "fraction_of_observed": 0.291667,
+        "players_and_mean": 14
+      },
+      "50": {
+        "candidate_by_difficulty": {
+          "EXP": 5,
+          "MAS": 12
+        },
+        "candidate_charts": 17,
+        "fraction_of_grouped": 0.354167,
+        "fraction_of_observed": 0.354167,
+        "players_and_mean": 17
+      }
+    },
+    "grouped": 48,
+    "grouped_by_difficulty": {
+      "ADV": 12,
+      "BAS": 12,
+      "EXP": 12,
+      "MAS": 12
+    },
+    "issue_charts": {
+      "constant_mismatch": 1,
+      "constant_unverified": 25,
+      "mismatched_rank_groups": 7,
+      "missing_avg": 42,
+      "missing_byr": 12
+    },
+    "observed": 48,
+    "observed_dates": [
+      "2026-10-04"
+    ],
+    "overall_fields": {
+      "aj": 48,
+      "average": 0,
+      "counts": 48,
+      "fc": 48,
+      "players": 48
+    },
+    "precheck": {
+      "100": {
+        "candidate_by_difficulty": {
+          "ADV": 1,
+          "EXP": 10,
+          "MAS": 12
+        },
+        "candidate_charts": 23,
+        "candidate_constant_disagreements": 1,
+        "fraction_of_grouped": 0.479167,
+        "fraction_of_observed": 0.479167,
+        "players_only": 24
+      },
+      "200": {
+        "candidate_by_difficulty": {
+          "EXP": 7,
+          "MAS": 12
+        },
+        "candidate_charts": 19,
+        "candidate_constant_disagreements": 1,
+        "fraction_of_grouped": 0.395833,
+        "fraction_of_observed": 0.395833,
+        "players_only": 20
+      },
+      "50": {
+        "candidate_by_difficulty": {
+          "ADV": 2,
+          "EXP": 11,
+          "MAS": 12
+        },
+        "candidate_charts": 25,
+        "candidate_constant_disagreements": 1,
+        "fraction_of_grouped": 0.520833,
+        "fraction_of_observed": 0.520833,
+        "players_only": 27
+      }
+    },
+    "source_constants_verified": 23
+  },
+  "rec_additional": {
+    "band_fields": {
+      "aj": 0,
+      "average": 649,
+      "counts": 709,
+      "fc": 0,
+      "players": 709
+    },
+    "band_rows": 709,
+    "blocked_by_source": 14,
+    "by_difficulty": {
+      "ADV": 11,
+      "BAS": 12,
+      "EXP": 3
+    },
+    "constant_disagreements": 1,
+    "focus_precheck": {
+      "100": {
+        "candidate_by_difficulty": {
+          "EXP": 1
+        },
+        "candidate_charts": 1,
+        "fraction_of_grouped": 0.038462,
+        "fraction_of_observed": 0.038462,
+        "players_and_mean": 1
+      },
+      "200": {
+        "candidate_by_difficulty": {},
+        "candidate_charts": 0,
+        "fraction_of_grouped": 0.0,
+        "fraction_of_observed": 0.0,
+        "players_and_mean": 0
+      },
+      "50": {
+        "candidate_by_difficulty": {
+          "EXP": 1
+        },
+        "candidate_charts": 1,
+        "fraction_of_grouped": 0.038462,
+        "fraction_of_observed": 0.038462,
+        "players_and_mean": 1
+      }
+    },
+    "grouped": 26,
+    "grouped_by_difficulty": {
+      "ADV": 11,
+      "BAS": 12,
+      "EXP": 3
+    },
+    "issue_charts": {
+      "constant_mismatch": 1,
+      "constant_unverified": 4,
+      "mismatched_rank_groups": 7,
+      "missing_avg": 22,
+      "missing_byr": 12
+    },
+    "observed": 26,
+    "observed_dates": [
+      "2026-10-04"
+    ],
+    "overall_fields": {
+      "aj": 26,
+      "average": 0,
+      "counts": 26,
+      "fc": 26,
+      "players": 26
+    },
+    "precheck": {
+      "100": {
+        "candidate_by_difficulty": {
+          "EXP": 1
+        },
+        "candidate_charts": 1,
+        "candidate_constant_disagreements": 1,
+        "fraction_of_grouped": 0.038462,
+        "fraction_of_observed": 0.038462,
+        "players_only": 2
+      },
+      "200": {
+        "candidate_by_difficulty": {
+          "EXP": 1
+        },
+        "candidate_charts": 1,
+        "candidate_constant_disagreements": 1,
+        "fraction_of_grouped": 0.038462,
+        "fraction_of_observed": 0.038462,
+        "players_only": 2
+      },
+      "50": {
+        "candidate_by_difficulty": {
+          "ADV": 1,
+          "EXP": 2
+        },
+        "candidate_charts": 3,
+        "candidate_constant_disagreements": 1,
+        "fraction_of_grouped": 0.115385,
+        "fraction_of_observed": 0.115385,
+        "players_only": 5
+      }
+    },
+    "source_constants_verified": 22
+  },
+  "scope": {
+    "classes": "Rating times ten. A run needs at least three consecutive classes spanning at least 0.2.",
+    "focus_precheck": "Rating bucket centres in [local constant + 1.00, local constant + 2.15]. players_and_mean counts three adjacent buckets with the required population and a published mean. Candidates additionally apply the full precheck.",
+    "models": "Only the listed examples use the numerical model. P5 to P70 estimate population-band means. No player populations are combined.",
+    "observations": "One chart per local song and difficulty after source-specific identity checks. Counts are cumulative MAX, SSS+, SSS, SS+, SS, S. FC includes AJ.",
+    "precheck": "players_only tests only the group size. Candidates also need counts, means, no source block and a supported local constant. Source constant discrepancies remain separate. Neither count proves a numerical fit or sustained signal.",
+    "rank_discrepancies": "Compare each exclusive grade separately. A cumulative check alone can hide a grade excess. Source totals are preserved."
+  },
+  "unavailable": [
+    {
+      "difficulty": "EXP",
+      "identity": "no_lib_chart",
+      "provider": "lib",
+      "reason": "missing",
+      "song_id": 761
+    },
+    {
+      "difficulty": "MAS",
+      "identity": "no_lib_chart",
+      "provider": "lib",
+      "reason": "missing",
+      "song_id": 761
+    },
+    {
+      "difficulty": "EXP",
+      "identity": "no_lib_chart",
+      "provider": "lib",
+      "reason": "missing",
+      "song_id": 921
+    },
+    {
+      "difficulty": "MAS",
+      "identity": "no_lib_chart",
+      "provider": "lib",
+      "reason": "missing",
+      "song_id": 921
+    }
+  ]
+}

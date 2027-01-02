@@ -12,15 +12,20 @@ from discord.ext import commands
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
+from chuni_penguin.adapters.errors import (
+    AuthenticationError,
+    MaintenanceError,
+    SongNotFound,
+)
 from chuni_penguin.database import Chart
 from chuni_penguin.logging import logger
-from chuni_penguin.privacy import private_score_response
 from chuni_penguin.services.catalog_b30 import B30_VERSIONS, LATEST_JP_VERSION
 from chuni_penguin.services.player_sources import SourceError
-from chuni_penguin.utils.chunithm_i18n import ui_text
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
 from ._base import PenguinView
-from .account_state import ACCOUNT_SOURCES, CHUNILIB_URL, account_embed
+from .account_state import account_embed
+from .dismiss import standalone_ui
 
 SECTIONS = (
     ("home", "主選單"),
@@ -29,7 +34,8 @@ SECTIONS = (
     ("b50", "Best 50"),
     ("all30", "All 30"),
     ("recent", "最近遊玩"),
-    ("source_scores", "來源成績"),
+    ("source_scores", "我的成績"),
+    ("daily", "每日變化"),
     ("compare", "成績比較"),
     ("account", "主資料介面"),
     ("sync", "同步資料"),
@@ -40,8 +46,7 @@ SECTIONS = (
     ("account_settings", "帳號設定"),
     ("fun", "娛樂工具"),
 )
-SOURCES = ACCOUNT_SOURCES
-PERSONAL_RECORDS = ("b50", "all30", "recent", "source_scores")
+PERSONAL_RECORDS = ("b50", "all30", "recent", "source_scores", "daily")
 FORM_COMMANDS = {
     "find": (
         "篩選譜面",
@@ -170,7 +175,6 @@ class PanelSession:
         ]
         namespace = getattr(getattr(ctx, "interaction", None), "namespace", None)
         query = getattr(namespace, "query", "")
-        source = getattr(namespace, "source", "net")
         difficulty = getattr(namespace, "difficulty", "MAS")
         self.route = PanelRoute(
             "chart"
@@ -179,15 +183,23 @@ class PanelSession:
             if name in dict(SECTIONS) or name in FORM_COMMANDS
             else "home",
             query if isinstance(query, str) else "",
-            source
-            if source
-            in ("net", "kamaitachi", "chunirec:jp2", "chunirec:jp", "chunilib:export")
-            else "net",
-            difficulty if difficulty in ("BAS", "ADV", "EXP", "MAS", "ULT") else "MAS",
+            "net",
+            difficulty
+            if difficulty in ("BAS", "ADV", "EXP", "MAS", "ULT", "WE")
+            else "MAS",
         )
         self.history = []
         self.message = None
         self.active_view = None
+        # Public analysis sources never select the owner's personal account.
+        self.obsolete_source = (
+            (
+                name != "rating_chart"
+                and getattr(namespace, "source", None) not in (None, "net")
+            )
+            or bool(getattr(namespace, "kamaitachi", False))
+            or getattr(namespace, "export", None) is not None
+        )
         self.busy = False
         self.pending_login = None
         self.parameters = {}
@@ -377,6 +389,7 @@ async def invoke_existing(ctx, command_name, values=None):
     if command_name not in {spec[1] for spec in FORM_COMMANDS.values()} | {
         "login",
         "logout",
+        "dailyupdate",
         "token",
     }:
         raise commands.CheckFailure(ui_text(ctx, "此指令不能從面板執行。"))
@@ -432,15 +445,11 @@ def group_for(section):
         "logout",
         "privacy",
         "run_sync",
-        "link",
-        "link_source",
         *PERSONAL_RECORDS,
         "account_settings",
         "account_refresh",
         "token",
-        "unlink",
         "delete_account",
-        "import",
     ):
         return "net"
     if section in ("fun", "ask", "pick", "rng", "rcg", "gacha"):
@@ -456,6 +465,14 @@ def group_home(group):
     )
 
 
+def _all30_description(ctx):
+    return ui_text(
+        ctx,
+        "日服 {0} 定數 · 新舊曲合併取前 30 名",
+        B30_VERSIONS[LATEST_JP_VERSION],
+    )
+
+
 class PanelMenu(discord.ui.Select):
     def __init__(self, ctx, *, row=4):
         self.ctx = ctx
@@ -466,37 +483,33 @@ class PanelMenu(discord.ui.Select):
         related = {
             "net": PERSONAL_RECORDS,
             "song": ("chart", "find", "tags"),
-            "fun": ("fun", "ask", "pick", "rng", "rcg", "gacha"),
-            "tools": ("tools", "calculate", "const", "rating", "border", "anmitsu"),
+            "fun": ("ask", "pick", "rng", "rcg", "gacha"),
+            "tools": ("calculate", "const", "rating", "border", "anmitsu"),
             "home": (),
         }[group]
         labels = {
             **dict(SECTIONS),
             **{key: value[0] for key, value in FORM_COMMANDS.items()},
+            "source_scores": t(get_chunithm_language(ctx), "Song score", "單曲查分"),
+            "daily": t(get_chunithm_language(ctx), "Daily changes", "每日變化"),
         }
         options.extend(
             discord.SelectOption(
-                label=ui_text(ctx, labels.get(key, "匯入 Chunilib JSON")),
+                label=ui_text(ctx, labels[key]),
                 value=key,
-                description=(
-                    ui_text(
-                        ctx,
-                        "日服 {0} 定數 · 新舊曲合併取前 30 名",
-                        B30_VERSIONS[LATEST_JP_VERSION],
-                    )
-                    if key == "all30"
-                    else None
-                ),
+                description=_all30_description(ctx) if key == "all30" else None,
             )
             for key in related
             if key != section or group == "fun"
             if key != "all30" or route.source == "net"
-            if key != "recent" or route.source in ("net", "kamaitachi")
         )
         if group == "net" and section != "account" and row != 1:
             options.insert(
                 0,
-                discord.SelectOption(label=ui_text(ctx, "返回主資料"), value="account"),
+                discord.SelectOption(
+                    label=t(get_chunithm_language(ctx), "Account", "返回帳號"),
+                    value="account",
+                ),
             )
         if group == "fun" and any(
             group_for(route.section) == group for route in session_for(ctx).history
@@ -528,9 +541,11 @@ def attach_navigation(ctx, view):
     root = getattr(getattr(ctx, "command", None), "qualified_name", "").split(" ")[0]
     if root not in AUTO_PANEL_ROOTS and not getattr(ctx, "panel_session", None):
         return
-    from .navigation import add_back_button
-
-    add_back_button(ctx, view)
+    if standalone_ui(ctx, view):
+        return
+    if root == "login":
+        session_for(ctx).active_view = view
+        return
     if getattr(view, "_panel_navigation", False) or getattr(
         view, "_panel_own_navigation", False
     ):
@@ -542,13 +557,6 @@ def attach_navigation(ctx, view):
     if row is None:
         return
     view.add_item(PanelMenu(ctx, row=row))
-    if group_for(session_for(ctx).route.section) == "net":
-        used.add(row)
-        source_row = next((r for r in (2, 3, 1, 0) if r not in used), None)
-        if source_row is not None:
-            chooser = SourceSelect(ctx)
-            chooser.row = source_row
-            view.add_item(chooser)
     view._panel_navigation = True
     session_for(ctx).active_view = view
 
@@ -565,10 +573,14 @@ def _prepare_panel_response(ctx, content, kwargs):
     if getattr(ctx, "bot", None) is None:
         return content, kwargs
     root = getattr(getattr(ctx, "command", None), "qualified_name", "").split(" ")[0]
-    if root in NO_AUTO_PANEL or root not in AUTO_PANEL_ROOTS:
-        return content, kwargs
     if getattr(ctx, "_panel_private", False):
         kwargs["ephemeral"] = True
+    if (
+        root in NO_AUTO_PANEL
+        or root not in AUTO_PANEL_ROOTS
+        or standalone_ui(ctx, kwargs.get("view"))
+    ):
+        return content, kwargs
     if isinstance(kwargs.get("view"), discord.ui.LayoutView):
         return content, kwargs
     if content and not kwargs.get("embed") and not kwargs.get("embeds"):
@@ -599,7 +611,13 @@ def _prepare_panel_response(ctx, content, kwargs):
 
 class PanelButton(discord.ui.Button):
     def __init__(
-        self, ctx, label, action, *, row=0, style=discord.ButtonStyle.secondary,
+        self,
+        ctx,
+        label,
+        action,
+        *,
+        row=0,
+        style=discord.ButtonStyle.secondary,
         emoji=None,
     ):
         super().__init__(
@@ -612,82 +630,22 @@ class PanelButton(discord.ui.Button):
         self.ctx, self.action = ctx, action
 
     async def callback(self, interaction):
+        session = session_for(self.ctx)
+        if (
+            group_for(session.route.section) == "net"
+            and self.view is not None
+            and (self.view.is_finished() or self.view is not session.active_view)
+        ):
+            await interaction.response.send_message(
+                t(
+                    get_chunithm_language(self.ctx),
+                    "Reopen /account.",
+                    "請重新開啟 /account。",
+                ),
+                ephemeral=True,
+            )
+            return
         await navigate(self.ctx, interaction, self.action)
-
-
-class SourceSelect(discord.ui.Select):
-    def __init__(self, ctx):
-        self.ctx = ctx
-        route = session_for(ctx).route
-        source = route.source
-        state = getattr(ctx, "_account_state", None)
-        super().__init__(
-            placeholder=ui_text(ctx, "選擇成績來源"),
-            custom_id="penguin:panel:source",
-            row=2,
-            options=[
-                discord.SelectOption(
-                    label=ui_text(ctx, label),
-                    value=source
-                    if value == "chunirec:jp2" and source.startswith("chunirec:")
-                    else value,
-                    default=value == source
-                    or value == "chunirec:jp2"
-                    and source.startswith("chunirec:"),
-                    description=state.source(
-                        source
-                        if value == "chunirec:jp2" and source.startswith("chunirec:")
-                        else value
-                    ).status
-                    if state is not None
-                    else None,
-                )
-                for label, value in SOURCES
-                if route.section not in ("recent", "all30") or value == "net"
-            ],
-        )
-
-    async def callback(self, interaction):
-        await change_account_source(self.ctx, interaction, self.values[0])
-
-
-class ChunirecRegionSelect(discord.ui.Select):
-    def __init__(self, ctx):
-        self.ctx = ctx
-        source = session_for(ctx).route.source
-        state = getattr(ctx, "_account_state", None)
-        super().__init__(
-            placeholder=ui_text(ctx, "Chunirec 區域"),
-            row=4,
-            options=[
-                discord.SelectOption(
-                    label=region,
-                    value=f"chunirec:{region}",
-                    default=source == f"chunirec:{region}",
-                    description=state.source(f"chunirec:{region}").status if state else None,
-                )
-                for region in ("jp2", "jp")
-            ],
-        )
-
-    async def callback(self, interaction):
-        await change_account_source(self.ctx, interaction, self.values[0])
-
-
-async def change_account_source(ctx, interaction, source):
-    session = session_for(ctx)
-    if interaction.user.id != session.owner_id:
-        await interaction.response.send_message(
-            ui_text(ctx, "此面板只供開啟者操作。"), ephemeral=True
-        )
-        return
-    if session.busy or session.closed:
-        await interaction.response.send_message(
-            ui_text(ctx, "面板正在處理或已關閉，請稍後重試。"), ephemeral=True
-        )
-        return
-    session.route = replace(session.route, source=source)
-    await navigate(ctx, interaction, session.route.section, remember=False)
 
 
 class SongPanelSelect(discord.ui.Select):
@@ -729,32 +687,36 @@ class PanelView(PenguinView):
         super().__init__(ctx, timeout=600)
         self.session = session_for(ctx)
         mode = self.session.route.section
-        self._is_main_menu = mode == "home"
         group = group_for(mode)
         state = getattr(ctx, "_account_state", None)
         selected = (
             state.source(self.session.route.source) if state is not None else None
         )
-        buttons = {
-            "home": (),
-            "account": (
-                (selected.primary_label, selected.primary_action),
-                (ui_text(ctx, "帳號設定"), "account_settings"),
-            )
-            if selected is not None
-            else (
-                (ui_text(ctx, "連結帳號"), "link_source"),
-                (ui_text(ctx, "帳號設定"), "account_settings"),
-            ),
-            "chart": (),
-            "account_settings": (),
-            "fun": (
-                (ui_text(ctx, "Poopenguin 主頁"), "fun"),
-                (ui_text(ctx, "抽卡面板"), "gacha"),
-            ),
-            "alias": (),
-        }.get(mode, ())
-        if mode == "account_settings":
+        buttons = []
+        if mode == "account":
+            language = get_chunithm_language(ctx)
+            if selected and selected.can_sync:
+                buttons.extend(
+                    [
+                        (ui_text(ctx, "同步成績"), "run_sync"),
+                        ("Best 50", "b50"),
+                        ("All 30", "all30"),
+                        (ui_text(ctx, "最近遊玩"), "recent"),
+                        (t(language, "Song score", "單曲查分"), "input:source_scores"),
+                        (t(language, "Daily changes", "每日變化"), "daily"),
+                    ]
+                )
+            else:
+                buttons.append(
+                    (
+                        selected.primary_label
+                        if selected
+                        else ui_text(ctx, "登入 NET"),
+                        "login",
+                    )
+                )
+            buttons.append((ui_text(ctx, "帳號設定"), "account_settings"))
+        elif mode == "account_settings":
             private = getattr(getattr(ctx, "user_config", None), "privacy_mode", False)
             buttons = [
                 (
@@ -767,16 +729,9 @@ class PanelView(PenguinView):
             if selected is not None:
                 if selected.can_logout:
                     buttons.append((ui_text(ctx, "登出 NET"), "confirm:logout"))
-                if selected.can_unlink:
-                    buttons.append((ui_text(ctx, "解除目前來源"), "confirm:unlink"))
                 if selected.can_token:
                     buttons.append((ui_text(ctx, "查看 NET 憑證"), "token"))
             buttons.append((ui_text(ctx, "刪除全部本機資料"), "confirm:delete_account"))
-        if group == "fun" and mode != "fun":
-            buttons = (
-                (ui_text(ctx, "Poopenguin 主頁"), "fun"),
-                (ui_text(ctx, "抽卡面板"), "gacha"),
-            )
         for label, action in buttons:
             primary = (
                 mode == "account"
@@ -788,40 +743,34 @@ class PanelView(PenguinView):
                 if primary
                 else discord.ButtonStyle.secondary
             )
-            self.add_item(PanelButton(ctx, label, action, style=style))
+            second_row = mode == "account" and action in (
+                "input:source_scores",
+                "daily",
+                "account_settings",
+            )
+            row = 1 if second_row else 0
+            self.add_item(PanelButton(ctx, label, action, row=row, style=style))
         if mode == "home":
-            from .navigation import NavigationButton, menu_categories
+            from .navigation import HelpButton, menu_categories
 
             for action, label, emoji, _ in menu_categories(ctx):
                 self.add_item(PanelButton(ctx, label, action, emoji=emoji))
-            self.add_item(NavigationButton(ctx, "help", row=1))
+            self.add_item(HelpButton(ctx, row=1))
         if group == "song" and mode in ("chart", "score", "alias"):
             self.add_item(SongPanelSelect(ctx))
-        elif group != "home":
+        elif group != "home" and mode not in ("account", "account_settings"):
             self.add_item(PanelMenu(ctx, row=1))
-        if mode in (*PERSONAL_RECORDS, "compare", "account", "sync", "account_settings"):
-            self.add_item(SourceSelect(ctx))
-            if group == "net" and self.session.route.source.startswith("chunirec:"):
-                self.add_item(ChunirecRegionSelect(ctx))
-        if mode == "account" and self.session.route.source == "chunilib:export":
-            self.add_item(
-                discord.ui.Button(
-                    label=ui_text(ctx, "開啟 Chunilib"), url=CHUNILIB_URL, row=0
-                )
-            )
         actions = {
-            "source_scores": ((ui_text(ctx, "查詢此來源成績"), "input:source_scores"),),
+            "source_scores": (
+                (
+                    t(get_chunithm_language(ctx), "Find scores", "查詢成績"),
+                    "input:source_scores",
+                ),
+            ),
             "b50": ((ui_text(ctx, "重新整理"), "refresh"),),
             "all30": ((ui_text(ctx, "重新整理"), "refresh"),),
             "recent": ((ui_text(ctx, "重新整理"), "refresh"),),
             "compare": ((ui_text(ctx, "選擇歌曲"), "input:compare"),),
-            "fun": (
-                (ui_text(ctx, "幫我選"), "pick"),
-                (ui_text(ctx, "問問企鵝"), "ask"),
-                (ui_text(ctx, "隨機數字"), "rng"),
-                (ui_text(ctx, "隨機顏色"), "rcg"),
-                (ui_text(ctx, "抽卡"), "gacha"),
-            ),
         }
         for label, action in actions.get(mode, ()):
             self.add_item(
@@ -829,26 +778,15 @@ class PanelView(PenguinView):
             )
         if mode == "compare":
             self.add_item(CompareUserSelect(ctx))
-        if group == "net":
-            if mode != "account":
-                self.add_item(
-                    PanelButton(ctx, ui_text(ctx, "返回主資料"), "account", row=3)
+        if group == "net" and mode != "account":
+            self.add_item(
+                PanelButton(
+                    ctx,
+                    t(get_chunithm_language(ctx), "Account", "返回帳號"),
+                    "account",
+                    row=3,
                 )
-            if mode not in ("b50", "all30", "recent") and not (
-                mode == "account"
-                and selected is not None
-                and selected.primary_action == "refresh"
-            ):
-                self.add_item(
-                    PanelButton(
-                        ctx,
-                        ui_text(ctx, "重新整理狀態")
-                        if mode in ("account", "account_settings")
-                        else ui_text(ctx, "重試"),
-                        "refresh",
-                        row=3,
-                    )
-                )
+            )
         elif group == "song" and mode not in ("chart", "score", "alias"):
             if self.session.song_card is not None:
                 self.add_item(
@@ -883,29 +821,14 @@ class PanelView(PenguinView):
             )
         if mode in FORM_COMMANDS and FORM_COMMANDS[mode][2] and mode != "alias":
             self.add_item(PanelButton(ctx, ui_text(ctx, "修改參數"), mode, row=3))
-        from .dismiss import ensure_close
+        from .dismiss import CloseButton, ensure_close
 
+        if group == "net":
+            self.add_item(
+                CloseButton(ctx.author.id, ctx=ctx, row=0 if mode == "account" else 3)
+            )
         ensure_close(self, ctx.author.id, ctx=ctx)
         self.session.active_view = self
-
-    async def on_timeout(self):
-        await super().on_timeout()
-        group = group_for(self.session.route.section)
-        if (
-            group not in ("net", "song")
-            or self.message is None
-            or getattr(self, "_panel_inactive", False)
-        ):
-            return
-        try:
-            await self.message.edit(
-                content=ui_text(self.ctx, "面板已逾時，請重新開啟 /account。")
-                if group == "net"
-                else ui_text(self.ctx, "面板已逾時，請重新開啟 /chart。"),
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-        except discord.HTTPException:
-            pass
 
 
 class CompareUserSelect(discord.ui.UserSelect):
@@ -930,14 +853,17 @@ class CompareUserSelect(discord.ui.UserSelect):
 
 
 class PanelModal(discord.ui.Modal):
-    def __init__(self, ctx, action, title, fields):
+    def __init__(self, ctx, action, title, fields, *, song_tab=None):
         super().__init__(title=ui_text(ctx, title)[:45], timeout=300)
         self.ctx, self.action = ctx, action
+        self.song_tab = song_tab
+        self.origin = session_for(ctx).active_view
+        self.origin_revision = getattr(self.origin, "_revision", None)
         self.inputs = {}
         for key, label, required in fields:
             session = session_for(ctx)
             default = (
-                session.route.query
+                ("" if action == "source_scores" else session.route.query)
                 if key == "query"
                 else session.parameters.get(action, {}).get(key)
             )
@@ -950,6 +876,32 @@ class PanelModal(discord.ui.Modal):
             self.inputs[key] = item
             self.add_item(item)
 
+    async def reject_expired_search(self, interaction) -> bool:
+        """A new tab or difficulty can reuse the same Discord view object."""
+        session = session_for(self.ctx)
+        if (
+            not self.is_finished()
+            and not session.closed
+            and self.origin is session.active_view
+            and (self.origin is None or not self.origin.is_finished())
+            and getattr(self.origin, "_revision", None) == self.origin_revision
+        ):
+            return False
+        reply = (
+            interaction.followup.send
+            if interaction.response.is_done()
+            else interaction.response.send_message
+        )
+        await reply(
+            t(
+                get_chunithm_language(self.ctx),
+                "This search has expired. Open a new search on the current card.",
+                "這個搜尋表單已失效。請從目前的卡片重新搜尋。",
+            ),
+            ephemeral=True,
+        )
+        return True
+
     async def on_submit(self, interaction):
         if interaction.user.id != session_for(self.ctx).owner_id:
             await interaction.response.send_message(
@@ -957,7 +909,24 @@ class PanelModal(discord.ui.Modal):
             )
             return
         values = {key: item.value.strip() for key, item in self.inputs.items()}
-        await navigate(self.ctx, interaction, self.action, values=values)
+        search = self.action in {"source_scores", "score", "chart"}
+        if search:
+            if await self.reject_expired_search(interaction):
+                return
+            if not values.get("query"):
+                await interaction.response.send_message(
+                    ui_text(self.ctx, "請先搜尋歌曲。"), ephemeral=True
+                )
+                return
+        if self.song_tab is not None:
+            values["song_tab"] = self.song_tab
+        await navigate(
+            self.ctx,
+            interaction,
+            self.action,
+            values=values,
+            search_form=self if search else None,
+        )
 
     async def on_error(self, interaction, error):
         await logger.awarning("Panel modal failed", error_type=type(error).__name__)
@@ -981,45 +950,15 @@ async def show_panel(ctx, section="home", *, description=None):
     if section == "account_settings" and description is None:
         settings = await ctx.bot.services.users.fetch_user_config(ctx.author.id)
         ctx.user_config = settings
-        description = (
-            ui_text(ctx, "成績分享：")
-            + (
-                ui_text(ctx, "僅本人可查詢")
-                if settings.privacy_mode
-                else ui_text(ctx, "允許其他玩家查詢與比較")
-            )
-            + ui_text(ctx, "。\n解除連結與刪除資料需要再次確認。")
+        description = ui_text(ctx, "成績分享：") + (
+            ui_text(ctx, "僅本人可查詢")
+            if settings.privacy_mode
+            else ui_text(ctx, "允許其他玩家查詢與比較")
         )
-    descriptions = {
-        "home": ui_text(ctx, "選擇要開啟的功能。操作會在同一則訊息中更新。"),
-        "chart": ui_text(ctx, "從選單搜尋歌曲，開啟視譜。"),
-        "score": ui_text(ctx, "從選單搜尋歌曲，開啟個人成績。"),
-        "source_scores": ui_text(
-            ctx, "查詢目前來源的原始成績，包含尚未對應曲庫的匯入資料。"
-        ),
-        "compare": ui_text(
-            ctx, "指定玩家與歌曲進行來源成績比較。最近訊息比較請使用 /compare。"
-        ),
-        "account_settings": ui_text(
-            ctx,
-            "設定成績分享，或管理目前來源的連結與本機資料。刪除與解除連結需要確認。",
-        ),
-        "tools": ui_text(ctx, "輸入數值試算，結果可繼續修改或回到其他功能。"),
-        "fun": ui_text(ctx, "選一個工具，填入內容後即可互動。更多娛樂功能在選單。"),
-        "sync": ui_text(ctx, "選擇來源後同步；Chunilib 請選取匯出檔來源並按匯入檔案。"),
-    }
     embed = discord.Embed(
         title=ui_text(ctx, dict(SECTIONS).get(section, "CHUNITHM Penguin")),
-        description=description
-        or descriptions.get(section, ui_text(ctx, "使用按鈕與選單繼續操作。")),
+        description=description,
         color=0x57B9CF,
-    )
-    embed.set_footer(
-        text=ui_text(ctx, "只有開啟者能操作 · 10 分鐘無操作後請重新開啟 /account")
-        if group_for(section) == "net"
-        else ui_text(ctx, "只有開啟者能操作 · 10 分鐘無操作後請重新開啟 /chart")
-        if group_for(section) == "song"
-        else ui_text(ctx, "只有開啟者能操作")
     )
     if section == "home":
         from .navigation import main_menu_embed
@@ -1061,19 +1000,26 @@ async def retire_previous(ctx):
 async def show_account(ctx, *, notice=None):
     """Data landing page; status is read from existing account/source stores."""
     session = session_for(ctx)
-    session.move("account", remember=False)
+    session.route = PanelRoute("account")
+    session.obsolete_source = False
+    session.history.clear()
+    session.parameters.pop("source_scores", None)
+    session.retry_action = None
+    ctx._panel_private = True
     from .account_state import load_account_state
 
     state = ctx._account_state = await load_account_state(ctx)
     selected = state.source(session.route.source)
     assert selected is not None
     embed = account_embed(ctx, selected, notice)
+    if selected.can_sync:
+        embed.add_field(name="All 30", value=_all30_description(ctx), inline=False)
     await retire_previous(ctx)
     view = PanelView(ctx)
     view.message = await ctx.respond_or_edit(
         embed=embed,
         view=view,
-        ephemeral=private_message(getattr(ctx, "response", None)),
+        ephemeral=True,
     )
     bind_panel_message(ctx, view.message)
     return view
@@ -1097,7 +1043,7 @@ async def show_song(ctx, query, *, tab="overview"):
     view.state = SongDetailsState(
         tab=tab,
         difficulty=route.difficulty,
-        network="chunithm_net" if route.source == "net" else route.source,
+        network="chunithm_net",
     )
     await view.start()
     return view
@@ -1254,9 +1200,9 @@ async def restore_chart_results(ctx):
 
 
 async def refresh_account_parent(ctx):
-    """Refresh only safe source status on a still-relevant public parent."""
+    """Refresh only safe source status on a still-relevant private parent."""
     parent = getattr(ctx, "_account_parent", None)
-    if parent is None or private_message(getattr(parent, "response", None)):
+    if parent is None or not private_message(getattr(parent, "response", None)):
         return
     if session_for(parent).closed:
         return
@@ -1350,63 +1296,75 @@ async def _render_route(ctx, action, values):
         if not route.query:
             await show_panel(ctx, action)
         elif action in ("chart", "score"):
-            await show_song(
-                ctx, route.query, tab="scores" if action == "score" else "view"
-            )
+            tab = values.pop("song_tab", "scores" if action == "score" else "view")
+            await show_song(ctx, route.query, tab=tab)
         else:
-            rows = await players.matching_rows(ctx, route.query, route.source)
-            embeds = [source_score_embed(ctx, row, route.source) for row in rows]
-            if embeds:
-                await EmbedPaginationView(ctx, embeds).start()
-            else:
-                await show_panel(
-                    ctx,
-                    action,
-                    description=ui_text(ctx, "此來源查無符合的成績。可切換來源或重新搜尋。"),
-                )
-    elif action in ("b50", "all30", "recent"):
-        if action == "all30" and route.source != "net":
-            raise SourceError(ui_text(ctx, "請切換至 CHUNITHM-NET 查看 All 30。"))
-        if route.source not in ("net", "kamaitachi"):
-            if action == "recent":
-                await show_panel(
-                    ctx,
-                    action,
-                    description=ui_text(
-                        ctx,
-                        "此來源沒有可驗證的最近遊玩歷史；PB 更新時間不能當作遊玩紀錄。",
-                    ),
-                )
-                return
-            payload, row = await players.sources.records(ctx.author.id, route.source)
-            from .imported_b50 import imported_b50_pages
+            from .net_song_results import NetSongResults, missing_song_id
 
-            embeds = imported_b50_pages(ctx, payload, route.source, row.synced_at)
-            if not embeds:
-                raise SourceError(
-                    ui_text(ctx, "此來源缺少可信定數，請先使用個人成績查詢。")
+            missing = False
+            try:
+                rows = await players.matching_rows(ctx, route.query, "net")
+            except SongNotFound:
+                missing = True
+                rows = []
+            embeds = [source_score_embed(ctx, row, "net") for row in rows]
+            if embeds:
+                view = (
+                    NetSongResults(ctx, embeds, rows[0]["song_id"])
+                    if len(embeds) > 1
+                    else EmbedPaginationView(ctx, embeds)
                 )
-            await EmbedPaginationView(ctx, embeds).start()
-        else:
-            if route.source == "net":
-                cookie = await ctx.bot.database.cookies.get_by_discord_id(ctx.author.id)
-                if cookie is None or not cookie.cookie.startswith("#LWP-Cookies-2.0"):
-                    await show_panel(
+                view._panel_own_navigation = True
+                view.add_item(
+                    PanelButton(
                         ctx,
-                        "account",
-                        description=ui_text(ctx, "NET 尚未登入，請按下登入。"),
+                        t(get_chunithm_language(ctx), "Another song", "查下一首"),
+                        "input:source_scores",
+                        row=1,
                     )
-                    return
-            if action == "all30":
-                await players.best._catalog_b30(ctx, all30=True)
-            elif action == "b50":
-                await players.best._best50_inner(
-                    ctx, kamaitachi=route.source == "kamaitachi", chunithm_net=route.source == "net"
                 )
+                view.add_item(
+                    PanelButton(
+                        ctx,
+                        t(get_chunithm_language(ctx), "Account", "返回帳號"),
+                        "account",
+                        row=1,
+                    )
+                )
+                session.active_view = view
+                await view.start(ephemeral=True)
             else:
-                await players.recent_native._recent_inner(
-                    ctx, kamaitachi=route.source == "kamaitachi", chunithm_net=route.source == "net"
-                )
+                language = get_chunithm_language(ctx)
+                missing = missing or await missing_song_id(ctx, route.query)
+                if missing is None:
+                    notice = t(
+                        language,
+                        "No result for this NET lookup. Try another title or song ID.",
+                        "這次 NET 查詢沒有結果。請改用其他曲名或歌曲 ID 查詢。",
+                    )
+                elif missing:
+                    notice = t(
+                        language,
+                        "Song not found. Try another title or song ID.",
+                        "找不到歌曲。請改用其他曲名或歌曲 ID 查詢。",
+                    )
+                else:
+                    notice = t(
+                        language,
+                        "No NET score for this song. Try another song.",
+                        "這首歌尚無 NET 成績。可以查詢下一首。",
+                    )
+                await show_panel(ctx, action, description=notice)
+    elif action == "b50":
+        await players.best._best50_inner(ctx, kamaitachi=False, chunithm_net=True)
+    elif action == "all30":
+        await players.best._catalog_b30(ctx, all30=True)
+    elif action == "recent":
+        await players.recent_native._recent_inner(
+            ctx, kamaitachi=False, chunithm_net=True
+        )
+    elif action == "daily":
+        await invoke_existing(ctx, "dailyupdate")
     elif action == "account":
         await show_account(ctx)
     elif action == "privacy":
@@ -1419,35 +1377,15 @@ async def _render_route(ctx, action, values):
         await show_panel(ctx, "account_settings")
     elif action == "login":
         await invoke_existing(ctx, "login")
-    elif action == "link_source":
-        text = (
-            ui_text(
-                ctx,
-                "Kamaitachi 需先由管理者配置並啟用原模組，再使用 /kamaitachi link 連結。",
-            )
-            if route.source == "kamaitachi"
-            else ui_text(
-                ctx, "請選擇 Chunilib 匯出檔來源，按「匯入檔案」上傳自己的匯出檔。"
-            )
-        )
-        await show_account(ctx, notice=text)
     elif action == "logout":
+        # AuthCog owns the result, including a busy account or remote failure.
         await invoke_existing(ctx, "logout")
-        await show_account(ctx, notice=ui_text(ctx, "已登出 NET。"))
         await refresh_account_parent(ctx)
     elif action == "token":
         value = await ctx.bot.get_cog("Auth").token_value(ctx.author.id)
         await ctx.respond_or_edit(
             ui_text(ctx, "NET 憑證：||{0}||\n請勿提供給其他人。", value), ephemeral=True
         )
-    elif action == "unlink":
-        if route.source not in ("chunirec:jp2", "chunirec:jp", "chunilib:export"):
-            raise SourceError(
-                ui_text(ctx, "NET 請使用登出；Kamaitachi 請使用其原帳號管理功能。")
-            )
-        await players.sources.unlink(ctx.author.id, route.source)
-        await show_account(ctx, notice=ui_text(ctx, "已解除此來源並刪除本機匯入資料。"))
-        await refresh_account_parent(ctx)
     elif action == "delete_account":
         text = await players.delete_own_data(ctx.author.id, ctx)
         await show_account(ctx, notice=text)
@@ -1459,17 +1397,7 @@ async def _render_route(ctx, action, values):
         for check in command.checks:
             if not await discord.utils.maybe_coroutine(check, ctx.interaction):
                 raise commands.CheckFailure(ui_text(ctx, "此功能目前無法使用。"))
-        if route.source.startswith("chunirec:"):
-            result = await players.sources.sync_chunirec(
-                ctx.author.id, region=route.source.split(":")[1]
-            )
-            text = players.sync_result(result, route.source, ctx)
-        elif route.source == "chunilib:export":
-            text = ui_text(
-                ctx, "請選擇 Chunilib 匯出檔來源，按「匯入檔案」上傳自己的匯出檔。"
-            )
-        else:
-            text = await players.sync_native(ctx, route.source)
+        text = await players.sync_native(ctx, "net")
         await show_panel(ctx, "sync", description=text)
     elif action == "tags":
         rows = await ctx.bot.phase1_charts.tag_matches(values["tag"])
@@ -1575,7 +1503,7 @@ async def _render_route(ctx, action, values):
             discord.Embed(
                 title=ui_text(ctx, "成績比較"),
                 description=summary + "\n\n".join(lines[index : index + 5]),
-            ).set_footer(text=route.source)
+            )
             for index in range(0, len(lines), 5)
         ]
         if embeds:
@@ -1584,13 +1512,17 @@ async def _render_route(ctx, action, values):
             await show_panel(
                 ctx,
                 action,
-                description=ui_text(ctx, "雙方沒有此來源可對應的共同成績。"),
+                description=t(
+                    get_chunithm_language(ctx), "No shared scores.", "尚無共同成績。"
+                ),
             )
     else:
         await show_panel(ctx, action)
 
 
-async def navigate(ctx, interaction, action, *, values=None, remember=True):
+async def navigate(
+    ctx, interaction, action, *, values=None, remember=True, search_form=None
+):
     if action in ("menu", "help"):
         from .navigation import open_navigation
 
@@ -1608,13 +1540,46 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
         )
         return
     current_group = group_for(session.route.section)
-    if action == "home":
-        action = group_home(current_group)
     target = (
         action.split(":", 1)[-1]
         if action.startswith(("input:", "confirm:"))
         else action
     )
+    if (
+        session.obsolete_source
+        or session.route.source != "net"
+        or target
+        in {
+            "mixed_scores",
+            "import",
+            "import_player",
+            "link",
+            "link_source",
+            "unlink",
+        }
+    ):
+        await interaction.response.send_message(
+            t(get_chunithm_language(ctx), "Reopen /account.", "請重新開啟 /account。"),
+            ephemeral=True,
+        )
+        return
+    if action in ("logout", "delete_account") and (
+        not isinstance(session.active_view, ConfirmPanel)
+        or session.active_view.action != action
+        or session.active_view.is_finished()
+    ):
+        await interaction.response.send_message(
+            t(
+                get_chunithm_language(ctx),
+                "Confirm the action first.",
+                "請先確認操作。",
+            ),
+            ephemeral=True,
+        )
+        return
+    if action == "home":
+        action = group_home(current_group)
+        target = action
     if (
         current_group != "home"
         and action not in ("back", "refresh", "retry_last")
@@ -1640,12 +1605,19 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
             ui_text(ctx, "正在處理上一個操作，請稍候。"), ephemeral=True
         )
         return
-    if action == "retry_last":
+    if action == "retry_last" and current_group == "net":
+        action = "account"
+    elif action == "retry_last":
         retry = session.retry_action
         if retry is None:
             action = "refresh"
         else:
             action, values = retry["action"], retry["values"]
+    if current_group == "net" and (
+        action == "back"
+        or (action == "refresh" and session.route.section == "source_scores")
+    ):
+        action = "account"
     if action == "chart" and values and values.get("query"):
         session.chart_results = None
     if action.startswith("input:"):
@@ -1655,10 +1627,9 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
             PanelModal(ctx, kind, ui_text(ctx, "查詢歌曲與成績"), fields)
         )
         return
-    if (
-        action in ("chart", "score", "source_scores")
-        and not session.route.query
-        and values is None
+    if action in ("chart", "score", "source_scores") and (
+        (action == "source_scores" and not (values or {}).get("query"))
+        or (not session.route.query and values is None)
     ):
         await navigate(ctx, interaction, "input:" + action)
         return
@@ -1683,48 +1654,17 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
             )
         )
         return
-    if action == "import":
-        await interaction.response.send_modal(ImportPlayerModal(ctx))
-        return
-    if action == "link_source":
-        if session.route.source == "net":
-            action = "login"
-        elif session.route.source.startswith("chunirec:"):
-            action = "link"
-    if action == "link":
-        from chuni_penguin.cogs.v2_players import ChunirecLinkModal
-
-        region = (
-            session.route.source.split(":")[1]
-            if session.route.source.startswith("chunirec:")
-            else "jp2"
-        )
-        try:
-            await check_route(component_context(ctx, interaction), "account")
-        except commands.CommandError:
-            await interaction.response.send_message(
-                ui_text(ctx, "此功能目前無法使用。"), ephemeral=True
-            )
-            return
-        await interaction.response.send_modal(
-            ChunirecLinkModal(
-                ctx.bot.get_cog("V2Players"),
-                session.owner_id,
-                region,
-                ctx=sensitive_context(ctx, interaction),
-            )
-        )
-        return
     if action.startswith("confirm:"):
         confirm_ctx = sensitive_context(ctx, interaction)
         target_action = action.split(":", 1)[1]
         view = ConfirmPanel(confirm_ctx, target_action)
+        await retire_previous(confirm_ctx)
         prompt = {
             "logout": ui_text(ctx, "確定要登出自己的 NET 帳號嗎？"),
-            "unlink": ui_text(ctx, "確定解除目前來源並刪除此來源的本機匯入資料？"),
-            "delete_account": ui_text(
-                ctx,
-                "確定刪除自己的本機帳號、成績、偏好、譜面評價與評論者背景？來源網站資料不受影響。",
+            "delete_account": t(
+                get_chunithm_language(ctx),
+                "Delete all local accounts, scores, preferences, reviews and reviewer profile?",
+                "刪除全部本機帳號、成績、偏好、評價及評論者背景？",
             ),
         }[target_action]
         if private_message(interaction.message):
@@ -1749,17 +1689,13 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
         session_for(confirm_ctx).active_view = view
         return
     session.busy = True
+    retry_action = (
+        None if group_for(action) == "net" else {"action": action, "values": values}
+    )
     before, old_history = session.route, list(session.history)
     previous = session.active_view
     updated = component_context(ctx, interaction)
     try:
-        needs_private = action in (
-            "login",
-            "token",
-            "logout",
-            "unlink",
-            "delete_account",
-        )
         destination = before.section if action == "refresh" else action
         if action == "back":
             destination = next(
@@ -1770,32 +1706,47 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
                 ),
                 group_home(current_group),
             )
-        if destination in (
+        needs_private = group_for(destination) == "net" or destination in (
             "score",
-            *PERSONAL_RECORDS,
             "compare",
-            "run_sync",
-        ) and not private_message(panel_message(ctx, interaction)):
-            needs_private = await private_score_response(interaction)
+        )
         if needs_private:
             updated = sensitive_context(ctx, interaction)
+        if destination == "daily":
+            # Daily reports own their controls. Keep the account card usable.
+            updated.panel_session = PanelSession(updated)
+            updated.response = None
+            updated._panel_new_private = True
         if updated.panel_session is not session:
             session = updated.panel_session
             previous = None
             session.busy = True
         await defer_panel(updated, interaction)
+        if search_form is not None and await search_form.reject_expired_search(
+            interaction
+        ):
+            return
         updated.user_config = await ctx.bot.services.users.fetch_user_config(
             session.owner_id
         )
+        if search_form is not None:
+            # Do not move the route or change history until the last async check.
+            if await search_form.reject_expired_search(interaction):
+                return
+            try:
+                await check_route(
+                    updated, "score" if action == "source_scores" else action
+                )
+            except Exception:
+                if await search_form.reject_expired_search(interaction):
+                    return
+                raise
+            if await search_form.reject_expired_search(interaction):
+                return
         if action == "refresh":
             action = session.route.section
             remember = False
         session.move(action, remember=remember)
-        if action == "recent" and session.route.source not in ("net", "kamaitachi"):
-            current = session.route
-            session.route = PanelRoute(
-                current.section, current.query, "net", current.difficulty
-            )
         if values and values.get("query"):
             current = session.route
             session.route = PanelRoute(
@@ -1807,13 +1758,12 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
             "fun": "pick",
             "privacy": "privacy",
             "run_sync": "sync",
-            "link_source": "account",
             "account": "account",
             "account_settings": "account",
             # All 30 is another best-plays view under the same permissions.
             "all30": "b50",
             "source_scores": "score",
-            "unlink": "account unlink",
+            "daily": "dailyupdate",
             "delete_account": "account delete",
             "song_home": "chart",
             "song_return": "chart",
@@ -1821,11 +1771,39 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
         }.get(session.route.section, session.route.section)
         if target_name.startswith("alias_"):
             target_name = FORM_COMMANDS[target_name][1]
-        await check_route(updated, target_name)
-        if session.route.section in PERSONAL_RECORDS:
+        if search_form is None:
+            await check_route(updated, target_name)
+        if session.route.section in (*PERSONAL_RECORDS, "run_sync"):
             from .account_state import load_account_state
 
             updated._account_state = await load_account_state(updated)
+            if search_form is not None and await search_form.reject_expired_search(
+                interaction
+            ):
+                return
+            net = updated._account_state.source("net")
+            if net is None or not net.can_sync:
+                notice = (
+                    ui_text(updated, "NET 尚未登入，請按下登入。")
+                    if action == "all30" and (net is None or not net.linked)
+                    else None
+                )
+                await show_account(updated, notice=notice)
+                return
+            from chuni_penguin.services.net_sync import sync_active
+
+            if sync_active(
+                getattr(ctx.bot.services, "database", None), session.owner_id
+            ):
+                await show_account(
+                    updated,
+                    notice=t(
+                        get_chunithm_language(ctx),
+                        "NET sync is in progress. Try again when it finishes.",
+                        "NET 成績同步中，請等同步完成後再試。",
+                    ),
+                )
+                return
         if previous is not None:
             await retire_previous(updated)
         if values:
@@ -1848,14 +1826,44 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
                 session.parameters.get(session.route.section, {}),
             )
         session.retry_action = None
+    except AuthenticationError:
+        await show_account(
+            updated,
+            notice=t(
+                get_chunithm_language(ctx),
+                "NET session changed or expired. Retry or use /login.",
+                "NET 登入狀態已變更或過期。請重試或使用 /login 重新登入。",
+            ),
+        )
+    except (MaintenanceError, TimeoutError) as error:
+        session.route, session.history = before, old_history
+        language = get_chunithm_language(ctx)
+        if group_for(action) == "net":
+            description = (
+                t(
+                    language,
+                    "NET is under maintenance. Try again later.",
+                    "NET 維護中，請稍後重試。",
+                )
+                if isinstance(error, MaintenanceError)
+                else t(language, "NET timed out. Try again.", "NET 連線逾時，請重試。")
+            )
+            await show_account(updated, notice=description)
+        else:
+            session.retry_action = retry_action
+            await show_panel(
+                updated,
+                before.section,
+                description=ui_text(ctx, "資料來源暫時無法回應。"),
+            )
     except (commands.CommandError, SourceError) as error:
-        session.retry_action = {"action": action, "values": values}
+        session.retry_action = retry_action
         session.route, session.history = before, old_history
         await show_panel(
             updated, before.section, description=ui_text(ctx, str(error))[:1500]
         )
     except discord.app_commands.CommandOnCooldown:
-        session.retry_action = {"action": action, "values": values}
+        session.retry_action = retry_action
         session.route, session.history = before, old_history
         await show_panel(
             updated,
@@ -1863,7 +1871,7 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
             description=ui_text(ctx, "操作太頻繁，請稍後再試。"),
         )
     except Exception as error:
-        session.retry_action = {"action": action, "values": values}
+        session.retry_action = retry_action
         session.route, session.history = before, old_history
         await logger.awarning(
             "Panel action failed", action=action, error_type=type(error).__name__
@@ -1885,87 +1893,12 @@ async def navigate(ctx, interaction, action, *, values=None, remember=True):
             previous.stop()
 
 
-class ImportPlayerModal(discord.ui.Modal, title="匯入自己的 Chunilib 匯出檔"):
-    def __init__(self, ctx):
-        super().__init__(title=ui_text(ctx, "匯入自己的 Chunilib 匯出檔"), timeout=300)
-        self.ctx = ctx
-        self.origin = session_for(ctx).active_view
-        self.submitted = False
-        self.upload = discord.ui.FileUpload(min_values=1, max_values=1)
-        self.add_item(
-            discord.ui.Label(
-                text=ui_text(ctx, "自己的 player-data JSON（最大 5 MiB）"),
-                component=self.upload,
-            )
-        )
-
-    async def on_submit(self, interaction):
-        if interaction.user.id != session_for(self.ctx).owner_id:
-            await interaction.response.send_message(
-                ui_text(self.ctx, "此表單只供本人使用。"), ephemeral=True
-            )
-            return
-        session = session_for(self.ctx)
-        if self.submitted or session.closed or self.origin is not session.active_view:
-            await interaction.response.send_message(
-                ui_text(self.ctx, "此頁面已失效，請使用 /menu 重新開啟。"),
-                ephemeral=True,
-            )
-            return
-        self.submitted = True
-        ctx = sensitive_context(self.ctx, interaction)
-        await defer_panel(ctx, interaction)
-        try:
-            await check_route(ctx, "sync")
-            from .entrypoints import panel_command
-
-            for check in panel_command(ctx.bot, "sync").checks:
-                if not await discord.utils.maybe_coroutine(check, interaction):
-                    raise commands.CheckFailure(
-                        ui_text(self.ctx, "此操作目前無法使用。")
-                    )
-            attachment = self.upload.values[0]
-            if attachment.size > 5 * 1024 * 1024:
-                raise SourceError(ui_text(self.ctx, "匯出檔不可超過 5 MiB。"))
-            players = ctx.bot.get_cog("V2Players")
-            result = await players.sources.import_chunilib(
-                ctx.author.id, await attachment.read()
-            )
-            old = session_for(ctx).route
-            session_for(ctx).route = PanelRoute(
-                "account", old.query, "chunilib:export", old.difficulty
-            )
-            await show_account(
-                ctx, notice=players.sync_result(result, "chunilib:export", ctx)
-            )
-            await refresh_account_parent(ctx)
-        except discord.HTTPException:
-            await show_account(
-                ctx, notice=ui_text(ctx, "無法讀取附件。請重新開啟匯入表單並上傳檔案。")
-            )
-        except (
-            commands.CommandError,
-            discord.app_commands.CommandOnCooldown,
-            SourceError,
-        ) as error:
-            await show_account(ctx, notice=ui_text(ctx, str(error))[:1000])
-
-    async def on_error(self, interaction, error):
-        await logger.awarning(
-            "Player import form failed", error_type=type(error).__name__
-        )
-        ctx = sensitive_context(self.ctx, interaction)
-        await defer_panel(ctx, interaction)
-        await show_account(
-            ctx, notice=ui_text(self.ctx, "匯入失敗，請確認匯出檔格式後重試。")
-        )
-
-
 class ConfirmPanel(PenguinView):
     _panel_own_navigation = True
 
     def __init__(self, ctx, action):
         super().__init__(ctx, timeout=60)
+        self.action = action
         self.add_item(
             PanelButton(
                 ctx, ui_text(ctx, "確認操作"), action, style=discord.ButtonStyle.danger

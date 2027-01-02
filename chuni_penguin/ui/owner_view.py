@@ -48,9 +48,7 @@ def bind_owner_view(view, owner_id, *, ctx=None):
         if getattr(view, "_panel_inactive", False) or getattr(
             view, "_owner_expired", False
         ):
-            await private_notice(
-                interaction, ctx, "此頁面已失效，請使用 /menu 重新開啟。"
-            )
+            await private_notice(interaction, ctx, "已關閉。")
             return False
         remember_interaction(view, interaction)
         return await original_check(interaction)
@@ -74,44 +72,60 @@ def bind_owner_view(view, owner_id, *, ctx=None):
 
 async def send_view_message(interaction, *, view, **kwargs):
     """Keep the actual sent message, including private followup message IDs."""
+    if view is not None:
+        kwargs["view"] = view
     if interaction.response.is_done():
         kwargs.setdefault("wait", True)
-        message = await interaction.followup.send(view=view, **kwargs)
+        message = await interaction.followup.send(**kwargs)
     else:
-        result = await interaction.response.send_message(view=view, **kwargs)
+        result = await interaction.response.send_message(**kwargs)
         message = getattr(result, "resource", None)
         if not isinstance(message, discord.Message):
             with suppress(discord.HTTPException):
                 message = await interaction.original_response()
-    view.message = message
+    if view is not None:
+        view.message = message
     return message
 
 
 async def edit_view_message(interaction, *, view, **kwargs):
     message = await interaction.edit_original_response(view=view, **kwargs)
-    view.message = message
-    remember_interaction(view, interaction)
+    if view is not None:
+        view.message = message
+        remember_interaction(view, interaction)
     return message
+
+
+def _retire_layout(group):
+    children = group.children
+    group.clear_items()
+    for item in children:
+        if isinstance(item, discord.ui.ActionRow):
+            continue
+        if isinstance(item, discord.ui.Container):
+            _retire_layout(item)
+        if isinstance(item, discord.ui.Section) and isinstance(
+            item.accessory, discord.ui.Button
+        ):
+            group.add_item(
+                discord.ui.TextDisplay(
+                    "\n".join(text.content for text in item.children)
+                )
+            )
+        else:
+            group.add_item(item)
 
 
 async def expire_owner_view(view):
     if getattr(view, "_panel_inactive", False):
         return
     view._owner_expired = view._navigation_expired = True
-    for item in view.walk_children():
-        if (
-            isinstance(item, discord.ui.Button)
-            and item.style == discord.ButtonStyle.link
-        ):
-            continue
-        if hasattr(item, "disabled"):
-            item.disabled = True
-    ctx = getattr(view, "_owner_ctx", None) or getattr(view, "ctx", None)
-    kwargs = dict(
-        content=ui_text(ctx, "此頁面已逾時，請使用 /menu 或重新執行指令。"),
-        view=view,
-        allowed_mentions=discord.AllowedMentions.none(),
-    )
+    # Components V2 uses the layout itself to carry the visible result.
+    if isinstance(view, discord.ui.LayoutView):
+        _retire_layout(view)
+        kwargs = {"view": view}
+    else:
+        kwargs = {"view": None}
     message = getattr(view, "message", None)
     latest = getattr(view, "_owner_interaction", None)
     private = bool(getattr(getattr(message, "flags", None), "ephemeral", False))

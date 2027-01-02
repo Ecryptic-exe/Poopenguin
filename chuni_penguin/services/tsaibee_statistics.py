@@ -1,4 +1,4 @@
-"""Anonymous CHUNILIB song statistics; independent of player login sessions."""
+"""Dated Chunilib song statistics, independent of player login sessions."""
 
 import asyncio
 import hashlib
@@ -13,6 +13,8 @@ from pathlib import Path
 import httpx
 
 from chuni_penguin.constants import ASSETS_DIR
+from chuni_penguin.database import Chart
+from chuni_penguin.services.chart_identity import resolve_chart
 
 API = "https://chuni-api.tsaibee.org/"
 RANKS = ("MAX", "SSS+", "SSS", "SS+", "SS", "S")
@@ -232,10 +234,18 @@ class TsaibeeStatistics:
             return ChartStatistics(overall, source, bands, band_source)
 
 
+async def chart_statistics(service: TsaibeeStatistics, chart: Chart) -> ChartStatistics:
+    """The saved count tables use their own dated catalog, not current Lib IDs."""
+    identity = await asyncio.to_thread(resolve_chart, chart)
+    source = identity.lib_statistics
+    if not source.confirmed or source.id is None:
+        msg = "No verified chart in the statistics catalog"
+        raise StatisticsUnavailable(msg)
+    return await service.chart(int(source.id), chart.difficulty)
+
+
 def statistics_for(bot):
     service = getattr(bot, "tsaibee_statistics", None)
     if service is None:
-        service = bot.tsaibee_statistics = TsaibeeStatistics(
-            offline=getattr(bot, "offline", False)
-        )
+        service = bot.tsaibee_statistics = TsaibeeStatistics(offline=True)
     return service

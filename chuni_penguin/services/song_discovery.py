@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from chuni_penguin.database import Song
+from chuni_penguin.services.song_id import explicit_song_id, local_song_id
 
 
 def search_key(value):
@@ -29,7 +30,7 @@ def abbreviation_score(query, value):
     if short == full:
         return 99.0
     score = float(fuzz.WRatio(query, value))
-    words = re.findall(r"[a-z0-9]+", re.sub(r"['’]s\b", "", value))
+    words = re.findall(r"[a-z0-9]+", re.sub(r"['\u2019]s\b", "", value))
     initials = "".join(word[0] for word in words)
     if len(short) >= 2 and len(words) >= 2 and short == initials:
         score = max(score, 96.0)
@@ -72,8 +73,28 @@ class SongDiscoveryService:
         excluded_song_ids=(),
     ):
         query = search_key(query)
+        excluded = set(excluded_song_ids)
+        if exclude_song_id is not None:
+            excluded.add(exclude_song_id)
+        identifier = explicit_song_id(query)
+        if identifier is not None:
+            song_id = local_song_id(identifier)
+            if song_id is None or song_id in excluded:
+                return DiscoveryResult(query, (), needs_choice=False, exact_alias=False)
+            async with self.database.mapping_read_sessionmaker() as session:
+                song = await session.get(
+                    Song,
+                    song_id,
+                    options=(selectinload(Song.aliases), selectinload(Song.charts)),
+                )
+            candidates = (SongCandidate(song, 100.0, "id"),) if song is not None else ()
+            return DiscoveryResult(
+                query, candidates, needs_choice=False, exact_alias=False
+            )
+
         if not query or len(query) > 100:
-            raise ValueError("請輸入 1–100 字的歌曲名稱或簡寫。")
+            msg = "請輸入 1\u2013100 字的歌曲名稱或簡寫。"
+            raise ValueError(msg)
         cached = (
             [
                 *self.aliases.alias_cache.get(0, []),
@@ -82,60 +103,67 @@ class SongDiscoveryService:
             if guild_id
             else list(self.aliases.alias_cache.get(0, []))
         )
-        ranked = {}
+        # A title hit covers all namesakes. Alias and artist hits belong
+        # only to the indexed song, even when another title is identical.
         title_scores = {}
         target_scores = {}
-        exact_alias = False
+        exact_aliases = set()
         for entry in cached:
-            exact = search_key(entry.alias) == query
-            if ignore_exact and exact and entry.id is not None:
+            alias = search_key(entry.alias)
+            is_title = entry.id is None and alias == search_key(entry.title)
+            if not is_title and entry.song_id in excluded:
                 continue
-            score = abbreviation_score(query, entry.alias)
-            method = (
-                "alias"
-                if entry.id is not None
-                else "title"
-                if search_key(entry.alias) == search_key(entry.title)
-                else "artist"
-            )
-            source_scores = title_scores if method == "title" else target_scores
-            source_key = entry.title if method == "title" else entry.song_id
-            source_previous = source_scores.get(source_key)
-            if source_previous is None or score > source_previous[0]:
-                source_scores[source_key] = (score, method)
-            previous = ranked.get(entry.title)
+            if ignore_exact and entry.id is not None and alias == query:
+                continue
+            score = abbreviation_score(query, alias)
+            if score < 45:
+                continue
+            if is_title:
+                title_scores[entry.title] = (score, "title")
+                continue
+            key = (entry.song_id, entry.title)
+            method = "alias" if entry.id is not None else "artist"
+            previous = target_scores.get(key)
             if (
                 previous is None
                 or score > previous[0]
-                or (score == previous[0] and method == "title")
+                or (score == previous[0] and method == "alias")
             ):
-                ranked[entry.title] = (score, method)
-            exact_alias |= exact and entry.id is not None
-        ranked = sorted(ranked.items(), key=lambda item: (-item[1][0], item[0]))
-        if not ranked or ranked[0][1][0] < 45:
-            return DiscoveryResult(query, (), False, False)
-        best = ranked[0][1][0]
-        ranked = [
-            (title, score_method)
-            for title, score_method in ranked
-            if score_method[0] >= (45 if ignore_exact else max(45, best - 12))
-        ][: 25 if ignore_exact else 10]
-        if best == 100 and not ignore_exact:
-            ranked = [
-                (title, score_method)
-                for title, score_method in ranked
-                if score_method[0] == 100
-            ]
-        scores = dict(ranked)
+                target_scores[key] = (score, method)
+            if method == "alias" and alias == query:
+                exact_aliases.add(key)
+
+        titles = set(title_scores)
+        titles.update(title for _, title in target_scores)
+        if not titles:
+            return DiscoveryResult(query, (), needs_choice=False, exact_alias=False)
         async with self.database.mapping_read_sessionmaker() as session:
+            # Validate before ranking so a dead exact alias never crowds out
+            # a real suggestion. Only hydrate the shortlisted titles.
+            lookup = select(Song.id, Song.title).where(Song.title.in_(titles))
+            if excluded:
+                lookup = lookup.where(Song.id.not_in(excluded))
+            ranked = {}
+            for song_id, title in await session.execute(lookup):
+                for hit in (
+                    title_scores.get(title),
+                    target_scores.get((song_id, title)),
+                ):
+                    if hit is not None:
+                        ranked[title] = max(ranked.get(title, 0), hit[0])
+            if not ranked:
+                return DiscoveryResult(query, (), needs_choice=False, exact_alias=False)
+            best = max(ranked.values())
+            threshold = 100 if best == 100 and not ignore_exact else max(45, best - 12)
+            shortlist = sorted(
+                (title for title, score in ranked.items() if score >= threshold),
+                key=lambda title: (-ranked[title], title),
+            )[:25]
             statement = (
                 select(Song)
-                .where(Song.title.in_(scores))
+                .where(Song.title.in_(shortlist))
                 .options(selectinload(Song.aliases), selectinload(Song.charts))
             )
-            excluded = set(excluded_song_ids)
-            if exclude_song_id is not None:
-                excluded.add(exclude_song_id)
             if excluded:
                 statement = statement.where(Song.id.not_in(excluded))
             songs = list(await session.scalars(statement))
@@ -157,7 +185,7 @@ class SongDiscoveryService:
                         value
                         for value in (
                             title_scores.get(song.title),
-                            target_scores.get(song.id),
+                            target_scores.get((song.id, song.title)),
                         )
                         if value is not None
                     ]
@@ -205,23 +233,20 @@ class SongDiscoveryService:
                 )
         candidates = tuple(
             sorted(
-                grouped,
+                (row for row in grouped if row.score >= threshold),
                 key=lambda row: (-row.score, row.song.id),
-            )
-        )
-        if best == 100 and not ignore_exact:
-            candidates = tuple(
-                candidate for candidate in candidates if candidate.score == 100
-            )
-        if candidates:
-            candidates = tuple(
-                c for c in candidates if c.score >= max(45, candidates[0].score - 12)
             )[:25]
+        )
+        if not candidates:
+            return DiscoveryResult(query, (), needs_choice=False, exact_alias=False)
+        exact_alias = any(
+            (song.id, song.title) in exact_aliases
+            for candidate in candidates
+            for song in candidate.songs
+        )
         # Multiple exact aliases/titles and near ties require a real selection.
         clear = len(candidates) == 1 or (
             candidates[0].score - candidates[1].score >= 10
         )
-        needs_choice = bool(candidates) and (
-            ignore_exact or not clear or candidates[0].score < 90
-        )
+        needs_choice = ignore_exact or not clear or candidates[0].score < 90
         return DiscoveryResult(query, candidates, needs_choice, exact_alias)

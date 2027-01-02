@@ -7,7 +7,6 @@ from sqlalchemy import select
 from chuni_penguin.database import Alias, Chart, Song
 from chuni_penguin.ui.chart_results import ChartResultsView
 from chuni_penguin.ui.panel import (
-    PanelMenu,
     PanelRoute,
     navigate,
     session_for,
@@ -55,32 +54,27 @@ async def seed_results(ctx):
 
 
 @pytest.mark.asyncio
-async def test_account_actions_follow_selected_source_and_do_not_duplicate(ctx):
+@pytest.mark.parametrize("locale", ["zh-TW", "en-US"])
+@pytest.mark.parametrize("old_source", ["net", "chunilib:export", "chunirec:jp"])
+async def test_account_uses_only_net_on_cold_and_reopened_panels(
+    ctx, locale, old_source
+):
+    ctx.interaction.locale = locale
+    session = session_for(ctx)
+    session.route = PanelRoute("account", source=old_source)
     view = await show_account(ctx)
-    actions = {item.action for item in view.children if hasattr(item, "action")}
-    assert (
-        "login" in actions
-        and "run_sync" not in actions
-        and "account_settings" in actions
-    )
-    await navigate(view.ctx, interaction(ctx), "account_settings")
-    settings = session_for(ctx).active_view
-    actions = {item.action for item in settings.children if hasattr(item, "action")}
-    assert not actions.intersection({"token", "confirm:logout", "confirm:unlink"})
-    assert "account" in actions and "confirm:delete_account" in actions
-    session_for(ctx).route = PanelRoute("account", source="chunilib:export")
-    view = await show_account(ctx)
-    actions = {item.action for item in view.children if hasattr(item, "action")}
-    assert (
-        "import" in actions
-        and "run_sync" not in actions
-        and "link_source" not in actions
-    )
-    menu = next(item for item in view.children if isinstance(item, PanelMenu))
-    assert {option.value for option in menu.options} == {"b50", "source_scores"}
-    for candidate in (view, settings):
-        assert_rows(candidate)
-        candidate.stop()
+    payload = ctx.response.payloads[-1]
+    assert payload["embed"].title == "CHUNITHM-NET"
+    assert session.route.source == "net"
+    assert_rows(view)
+    actions = [c.action for c in view.children if getattr(c, "action", None)]
+    assert "account_settings" in actions
+    assert len(actions) == len(set(actions))
+    components = str(view.to_components()).lower()
+    assert "login" in components or "登入" in components or "sign in" in components
+    for retired in ("mixed", "chunilib", "chunirec", "kamaitachi", "切換帳號"):
+        assert retired not in components
+    view.stop()
 
 
 @pytest.mark.asyncio
@@ -147,7 +141,7 @@ async def test_tag_results_use_canonical_chart_ids_and_preserve_tag_on_return(
 async def test_alias_modal_uses_selected_song_then_returns_same_tab_source(ctx):
     ctx.guild = SimpleNamespace(id=33)
     view = await show_song(ctx, "Offline fixture", tab="chart")
-    await view.transition(interaction(ctx), network="chunilib:export")
+    await view.transition(interaction(ctx), network="chunithm_net")
     selected_id = view.songs[view.state.song_index].id
     await navigate(view.ctx, interaction(ctx), "alias")
     aliases = session_for(ctx).active_view
@@ -162,7 +156,7 @@ async def test_alias_modal_uses_selected_song_then_returns_same_tab_source(ctx):
         assert alias.song_id == selected_id and alias.guild_id == 33
     await navigate(session_for(ctx).active_view.ctx, interaction(ctx), "song_return")
     card = session_for(ctx).active_view
-    assert card.state.tab == "chart" and card.state.network == "chunilib:export"
+    assert card.state.tab == "chart" and card.state.network == "chunithm_net"
     assert card.songs[card.state.song_index].id == selected_id
     await card.deactivate()
 
@@ -170,13 +164,20 @@ async def test_alias_modal_uses_selected_song_then_returns_same_tab_source(ctx):
 @pytest.mark.asyncio
 async def test_failure_retry_preserves_operation_and_can_recover(ctx, monkeypatch):
     from chuni_penguin.services.player_sources import SourceError
+    from tests.test_panels import link_net_fixture
 
+    await link_net_fixture(ctx)
     await show_account(ctx)
     sync = AsyncMock(side_effect=[SourceError("來源暫時無法連線"), "同步完成"])
     monkeypatch.setattr(ctx.bot.get_cog("V2Players"), "sync_native", sync)
     await navigate(ctx, interaction(ctx), "run_sync")
-    assert session_for(ctx).retry_action["action"] == "run_sync"
-    await navigate(session_for(ctx).active_view.ctx, interaction(ctx), "retry_last")
+    assert "來源暫時無法連線" in ctx.message.payloads[-1]["embed"].description
+    retry = next(
+        item
+        for item in session_for(ctx).active_view.children
+        if getattr(item, "action", None) == "run_sync"
+    )
+    await retry.callback(interaction(ctx))
     assert sync.await_count == 2
     assert "同步完成" in ctx.message.payloads[-1]["embed"].description
     assert session_for(ctx).retry_action is None
@@ -184,51 +185,16 @@ async def test_failure_retry_preserves_operation_and_can_recover(ctx, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_private_link_updates_public_status_without_exposing_submitted_token(
-    ctx, monkeypatch
-):
-    from chuni_penguin.database import PlayerSource
-
-    public = Message(private=False)
-    ctx.message = ctx.response = public
-    session_for(ctx).message = public
-    session_for(ctx).route = PanelRoute("account", source="chunirec:jp2")
+async def test_stale_private_link_cannot_start_a_new_credential_dialog(ctx):
+    session = session_for(ctx)
+    session.route = PanelRoute("account", source="chunirec:jp2")
     await show_account(ctx)
     changed = interaction(ctx)
-    changed.message = public
     await navigate(ctx, changed, "link_source")
-    modal = changed.response.send_modal.call_args.args[0]
-    secret = "synthetic-private-token-never-publish"
-    modal.token._value = secret
-
-    async def linked(*args, **kwargs):
-        await ctx.bot.database.writer.add(
-            PlayerSource(
-                discord_id=11,
-                source="chunirec:jp2",
-                credential="test-encrypted",
-                status="synced",
-            )
-        )
-        return {"records": [], "mapped": 0, "unmapped": 0}
-
-    monkeypatch.setattr(ctx.bot.get_cog("V2Players").sources, "sync_chunirec", linked)
-    submitted = interaction(ctx)
-    submitted.message = None
-    private = Message(private=True)
-    private.id = 202
-    submitted.original_response = AsyncMock(return_value=private)
-    await modal.on_submit(submitted)
-    assert session_for(ctx).message is public
-    public_card = public.payloads[-1]["embed"]
-    assert public_card.title == "Chunirec · jp2" and "已連結" in public_card.description
-    for payload in public.payloads:
-        rendered = str(payload["embed"].to_dict()) + str(payload["view"].to_components())
-        assert secret not in rendered and "test-encrypted" not in rendered
-    assert modal.token.value == ""
-    assert session_for(ctx).active_view is not session_for(modal.ctx).active_view
-    session_for(ctx).active_view.stop()
-    session_for(modal.ctx).active_view.stop()
+    changed.response.send_modal.assert_not_called()
+    assert session.route.source == "net"
+    assert "chunirec" not in str(ctx.response.payloads[-1]).lower()
+    session.active_view.stop()
 
 
 @pytest.mark.asyncio

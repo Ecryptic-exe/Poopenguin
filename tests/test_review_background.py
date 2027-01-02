@@ -187,12 +187,12 @@ async def test_minimal_without_in_game_rating_falls_back_to_full_profile():
 
     @asynccontextmanager
     async def network(ctx, user_id, **options):
-        assert options == {"kamaitachi": True, "chunithm_net": False}
+        assert options == {"kamaitachi": False, "chunithm_net": True}
         yield client
 
     result = await load_review_background(
         make_context(accounts=SimpleNamespace(network=network)),
-        source="kamaitachi",
+        source="net",
     )
 
     assert result["rating_bucket"] == "16.5–16.99"
@@ -203,7 +203,7 @@ async def test_minimal_without_in_game_rating_falls_back_to_full_profile():
 
 
 @pytest.mark.asyncio
-async def test_default_network_source_uses_account_auto_selection():
+async def test_default_network_source_forces_net():
     client = SimpleNamespace(
         get_minimal_profile=AsyncMock(
             return_value=SimpleNamespace(
@@ -223,7 +223,7 @@ async def test_default_network_source_uses_account_auto_selection():
         make_context(accounts=SimpleNamespace(network=network)), source="default"
     )
 
-    assert options_seen == [{"kamaitachi": False, "chunithm_net": False}]
+    assert options_seen == [{"kamaitachi": False, "chunithm_net": True}]
 
 
 @pytest.mark.asyncio
@@ -319,7 +319,7 @@ async def test_external_cancellation_propagates_after_network_cleanup():
 
 
 @pytest.mark.asyncio
-async def test_explicit_sources_read_only_owners_rating_and_exclude_secrets(database):
+async def test_retired_sources_ignore_imports_and_exclude_secrets(database):
     for owner_id, source, rating, credential in (
         (OWNER_ID, "chunirec:jp", 12, "owner-token"),
         (OWNER_ID, "chunirec:jp2", 15.5, "other-owner-token"),
@@ -342,24 +342,19 @@ async def test_explicit_sources_read_only_owners_rating_and_exclude_secrets(data
             )
         )
 
-    expected = {
-        "chunirec:jp": "12–13.99",
-        "chunirec:jp2": "15.5–15.99",
-        "chunilib:export": "17 以上",
-    }
-    for source, rating_bucket in expected.items():
+    for source in ("chunirec:jp", "chunirec:jp2", "chunilib:export"):
         result = await load_review_background(
             make_context(database=database, user_id=OWNER_ID),
             saved=saved_profile(),
             source=source,
         )
-        assert result == {**saved_profile(), "rating_bucket": rating_bucket}
+        assert result == saved_profile()
 
     other_result = await load_review_background(
         make_context(database=database, user_id=OTHER_OWNER_ID),
         source="chunirec:jp",
     )
-    assert other_result["rating_bucket"] == "17 以上"
+    assert other_result["rating_bucket"] == "未提供"
     rendered = repr((result, other_result))
     for secret in (
         "owner-token",
@@ -398,3 +393,22 @@ async def test_missing_or_invalid_snapshot_rating_keeps_saved_rating(database):
             )
             == saved
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "source", ["chunirec:jp", "chunirec:jp2", "chunilib:export", "kamaitachi", "mixed"]
+)
+async def test_stale_review_does_not_query_a_retired_source_or_fall_back(source):
+    from unittest.mock import Mock
+
+    database = SimpleNamespace(mapping_read_sessionmaker=Mock())
+    accounts = SimpleNamespace(network=Mock())
+    profile = await load_review_background(
+        make_context(database=database, accounts=accounts),
+        saved=saved_profile(),
+        source=source,
+    )
+    assert profile == saved_profile()
+    database.mapping_read_sessionmaker.assert_not_called()
+    accounts.network.assert_not_called()

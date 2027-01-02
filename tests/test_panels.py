@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from itertools import count
 from types import MethodType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -15,6 +16,7 @@ from chuni_penguin.application.offline import create_fixture_database, deny_netw
 from chuni_penguin.bot import ChuniBot
 from chuni_penguin.config import Config, use_config
 from chuni_penguin.database import Song
+from chuni_penguin.services import chunirec_lifecycle
 from chuni_penguin.ui.panel import (
     FORM_COMMANDS,
     PanelMenu,
@@ -129,8 +131,22 @@ async def test_abbreviation_opens_song_and_alias_offer_is_private_and_separate(c
     await session_for(ctx).active_view.deactivate()
 
 
+_SYNC_WINDOWS = count(1)
+
+
+async def link_net_fixture(ctx):
+    from chuni_penguin.database import Cookie
+
+    # Discord's cooldown check is shared by copies of the command. These are
+    # independent fixtures, but repeated clicks within one fixture stay together.
+    ctx.action_time = datetime.now(UTC) + timedelta(minutes=2 * next(_SYNC_WINDOWS))
+    await ctx.bot.database.writer.merge(
+        Cookie(discord_id=ctx.author.id, cookie="#LWP-Cookies-2.0 fixture")
+    )
+
+
 @pytest.mark.asyncio
-async def test_slow_panel_renders_processing_and_result_on_same_public_message(
+async def test_slow_panel_renders_processing_and_result_on_private_message(
     ctx, monkeypatch
 ):
     from contextlib import asynccontextmanager
@@ -145,9 +161,10 @@ async def test_slow_panel_renders_processing_and_result_on_same_public_message(
             yield
 
     monkeypatch.setattr(processing, "processing_response", immediate)
+    await link_net_fixture(ctx)
     await show_account(ctx)
-    public = ctx.response
-    public.flags.ephemeral = False
+    private = ctx.response
+    assert private.flags.ephemeral
 
     async def slow(*args):
         await asyncio.sleep(0.01)
@@ -155,17 +172,17 @@ async def test_slow_panel_renders_processing_and_result_on_same_public_message(
 
     monkeypatch.setattr(ctx.bot.get_cog("V2Players"), "sync_native", slow)
     changed = interaction(ctx)
-    changed.message = public
-    changed.original_response = AsyncMock(return_value=public)
+    changed.message = private
+    changed.original_response = AsyncMock(return_value=private)
     await navigate(ctx, changed, "run_sync")
     assert any(
         "同步成績處理中" in (payload.get("embed").description or "")
-        for payload in public.payloads
+        for payload in private.payloads
         if payload.get("embed")
     )
-    assert public.payloads[-1]["embed"].author.name == "主資料介面"
-    assert "同步完成" in public.payloads[-1]["embed"].description
-    assert session_for(ctx).message.id == public.id
+    assert private.payloads[-1]["embed"].title == "CHUNITHM-NET"
+    assert "同步完成" in private.payloads[-1]["embed"].description
+    assert session_for(ctx).message.id == private.id
     changed.followup.send.assert_not_awaited()
 
 
@@ -206,8 +223,9 @@ async def test_account_delete_removes_own_chart_reviews_and_profile(ctx):
 
 
 @pytest.mark.asyncio
-async def test_review_uses_selected_source_without_background_step_and_publishes_first(
+async def test_review_supplements_saved_fields_only_from_net(
     ctx,
+    monkeypatch,
 ):
     import json
 
@@ -215,14 +233,25 @@ async def test_review_uses_selected_source_without_background_step_and_publishes
 
     from chuni_penguin.database import Chart, PlayerSource
     from chuni_penguin.services.chart_reviews import ChartReviewService
+    from chuni_penguin.types import RatingSystem, RatingType
     from chuni_penguin.ui.chart_reviews import ReviewEntryButton
 
+    @asynccontextmanager
+    async def network(_ctx, user_id, **options):
+        assert user_id == 11
+        assert options == {"kamaitachi": False, "chunithm_net": True}
+        profile = SimpleNamespace(
+            rating_systems=[RatingSystem(type=RatingType.in_game, value=16.6)]
+        )
+        yield SimpleNamespace(get_minimal_profile=AsyncMock(return_value=profile))
+
+    monkeypatch.setattr(ctx.bot.services.accounts, "network", network)
     await ctx.bot.database.writer.merge(
         PlayerSource(
             discord_id=11,
             source="chunirec:jp2",
             credential=None,
-            payload=json.dumps({"rating": 16.6}),
+            payload=json.dumps({"rating": 12.1}),
             synced_at=None,
             status="synced",
         )
@@ -232,7 +261,7 @@ async def test_review_uses_selected_source_without_background_step_and_publishes
     changed = interaction(ctx)
     changed.edit_original_response = AsyncMock()
     public_before = list(ctx.response.payloads)
-    await ReviewEntryButton(chart, ctx, source="chunirec:jp2").callback(changed)
+    await ReviewEntryButton(chart, ctx, source="chunithm_net").callback(changed)
     private = changed.edit_original_response.call_args.kwargs["view"]
     assert private.draft["rating_bucket"] == "16.5–16.99"
     assert private.draft["experience_bucket"] == "未提供"
@@ -290,7 +319,7 @@ async def test_song_reviews_use_canonical_chart_and_same_public_message(ctx):
     assert session_for(ctx).message is public
     embed = public.payloads[-1]["embeds"][0]
     assert "玩家評價" in embed.title
-    assert any(field.name == "尚無評價" for field in embed.fields)
+    assert embed.description == "尚無評價"
     button = next(item for item in view.children if isinstance(item, ReviewEntrySelect))
     assert button.chart.song_id == 900000001 and button.chart.id > 0
     components = view.to_components()
@@ -348,7 +377,7 @@ def interaction(ctx, *, user_id=11, private=True):
         client=ctx.bot,
         message=message,
         namespace=None,
-        created_at=datetime.now(UTC),
+        created_at=getattr(ctx, "action_time", datetime.now(UTC)),
         guild_id=None,
         response=SimpleNamespace(
             is_done=lambda: state["done"],
@@ -370,10 +399,18 @@ async def ctx(tmp_path, monkeypatch):
     url = await create_fixture_database(tmp_path / "panel.sqlite3")
     # These layout regressions assert the original Traditional Chinese captions.
     settings = Config.from_mapping(
-        {"bot": {"db_connection_string": url}, "fun": {"language": "chinese"}}
+        {
+            "bot": {"db_connection_string": url},
+            "fun": {"language": "chinese"},
+            # Avoid rebuilding the three-edition chat index for each panel.
+            "cogs": {"disabled": "poopenguin.scripture_cog"},
+        }
     )
     attempts = []
     monkeypatch.setattr(config_module, "_default_settings", settings)
+    monkeypatch.setattr(
+        chunirec_lifecycle, "time", lambda: chunirec_lifecycle.SHUTDOWN - 1
+    )
     with deny_network(attempts):
         async with ChuniBot(
             settings, offline=True, cache_dir=tmp_path / "cache"
@@ -437,7 +474,9 @@ async def test_grouped_panel_modal_calculation_and_back_edit_the_same_message(ct
 
 
 @pytest.mark.asyncio
-async def test_navigation_rejects_other_users_and_public_menus_edit_same_message(ctx):
+async def test_private_account_from_public_menu_preserves_parent_and_rejects_other_users(
+    ctx,
+):
     await show_panel(ctx)
     count = len(ctx.message.payloads)
     outsider = interaction(ctx, user_id=22)
@@ -447,11 +486,15 @@ async def test_navigation_rejects_other_users_and_public_menus_edit_same_message
     ctx.message.flags.ephemeral = False
     session_for(ctx).message = ctx.message
     public = interaction(ctx)
+    private = Message()
+    private.id = 202
+    public.original_response.return_value = private
     await navigate(ctx, public, "account")
-    assert ctx.message.payloads[-1]["embed"].title == "CHUNITHM-NET"
+    assert private.payloads[-1]["embed"].title == "CHUNITHM-NET"
     assert session_for(ctx).message is ctx.message
+    assert len(ctx.message.payloads) == count
     assert not ctx.message.flags.ephemeral
-    public.response.defer.assert_awaited_once_with(thinking=False, ephemeral=False)
+    public.response.defer.assert_awaited_once_with(thinking=True, ephemeral=True)
 
 
 @pytest.mark.asyncio
@@ -522,7 +565,7 @@ async def test_form_inventory_matches_real_commands_and_layout_limits(ctx):
 
 
 @pytest.mark.asyncio
-async def test_source_switch_status_privacy_and_leaving_recent_release_reader(ctx):
+async def test_net_privacy_and_leaving_recent_release_reader(ctx):
     await navigate(ctx, interaction(ctx), "account")
     before = await ctx.bot.services.users.fetch_user_config(11)
     assert before.privacy_mode is False
@@ -726,7 +769,7 @@ async def test_tools_border_shares_chinese_labels_and_results_with_song_card(ctx
         custom = next(
             field for field in result.fields if field.name == "JUSTICE = 90 時的容錯"
         )
-        assert any(field.name == "計算方式" for field in result.fields)
+        assert not any(field.name == "計算方式" for field in result.fields)
         async with ctx.bot.begin_db_read() as db:
             chart = await db.scalar(
                 select(Chart).options(
@@ -763,9 +806,11 @@ async def test_selected_poopenguin_tools_preserve_original_cog_checks(ctx, monke
         session_for(ctx).route = PanelRoute(action)
         await invoke_existing(ctx, action, values)
         payload = ctx.message.payloads[-1]
-        assert payload.get("embed") is not None
-        assert any(isinstance(item, PanelMenu) for item in payload["view"].children)
-        assert_rows(payload["view"])
+        if action == "rcg":
+            assert payload.get("embed") is not None
+        else:
+            assert payload["content"] and "embed" not in payload
+        assert payload.get("view") is None
 
 
 @pytest.mark.asyncio
@@ -800,6 +845,7 @@ async def test_gacha_rebuilt_controls_keep_related_navigation(ctx):
 
 @pytest.mark.asyncio
 async def test_original_sync_cooldown_applies_to_panel(ctx, monkeypatch):
+    await link_net_fixture(ctx)
     players = ctx.bot.get_cog("V2Players")
     sync = AsyncMock(return_value="同步完成")
     monkeypatch.setattr(players, "sync_native", sync)
@@ -905,35 +951,10 @@ async def test_panel_comparison_keeps_summary_and_matches_only_stable_source_ids
 
 
 @pytest.mark.asyncio
-async def test_chunirec_modal_result_returns_to_account_without_retaining_token(
-    ctx, monkeypatch
-):
-    from chuni_penguin.cogs.v2_players import ChunirecLinkModal
-
-    cog = ctx.bot.get_cog("V2Players")
-    sync = AsyncMock(return_value={"records": [], "mapped": 0, "unmapped": 0})
-    monkeypatch.setattr(cog.sources, "sync_chunirec", sync)
-    previous = await show_account(ctx)
-    modal = ChunirecLinkModal(cog, 11, "jp2", ctx=ctx)
-    modal.token._value = "synthetic-test-credential"
-    submitted = interaction(ctx)
-    submitted.data = {
-        "components": [
-            {"components": [{"type": 4, "value": "synthetic-test-credential"}]}
-        ]
-    }
-    await modal.on_submit(submitted)
-    result = ctx.message.payloads[-1]
-    assert previous.is_finished() and previous._panel_inactive
-    submitted.followup.send.assert_not_awaited()
-    assert result["embed"].author.name == "主資料介面"
-    assert modal.token.value == ""
-    assert "synthetic-test-credential" not in str(submitted.data)
-    assert session_for(ctx).route.section == "account"
-    assert session_for(ctx).route.source == "chunirec:jp2"
-    assert result["view"].ctx.interaction is not submitted
-    assert "synthetic-test-credential" not in str(result["embed"].to_dict())
-    result["view"].stop()
+@pytest.mark.parametrize("entry", ["account link", "account unlink"])
+async def test_retired_account_bindings_do_not_enter_the_command_cache(ctx, entry):
+    assert entry not in ctx.bot.panel_commands
+    assert ctx.bot.tree.get_command(entry) is None
 
 
 @pytest.mark.asyncio
@@ -962,33 +983,21 @@ async def test_modal_without_source_message_edits_original_using_real_context(ct
 
 
 @pytest.mark.asyncio
-async def test_direct_link_modal_creates_one_initial_private_response(ctx, monkeypatch):
-    from chuni_penguin.cogs.v2_players import ChunirecLinkModal
+async def test_account_shortcut_opens_only_a_private_response(ctx, monkeypatch):
+    from chuni_penguin.context import PenguinContext
+    from chuni_penguin.ui.entrypoints import account_entry
 
-    cog = ctx.bot.get_cog("V2Players")
-    monkeypatch.setattr(
-        cog.sources,
-        "sync_chunirec",
-        AsyncMock(return_value={"records": [], "mapped": 0, "unmapped": 0}),
-    )
-    ctx.response = None
-    session_for(ctx).message = None
-    modal = ChunirecLinkModal(cog, 11, "jp2", ctx=ctx)
-    modal.token._value = "synthetic-test-credential"
-    submitted = interaction(ctx)
-    submitted.message = None
-    response = Message()
-    response.id = 202
-    submitted.original_response.return_value = response
-    await modal.on_submit(submitted)
-    assert session_for(ctx).message.id == 202
-    assert len(response.payloads) == 1 and not ctx.message.payloads
-    submitted.response.defer.assert_awaited_once_with(thinking=True, ephemeral=True)
-    submitted.followup.send.assert_not_awaited()
+    monkeypatch.setattr(PenguinContext, "from_interaction", AsyncMock(return_value=ctx))
+    click = interaction(ctx)
+    await account_entry.callback(click)
+    assert click.response.defer.call_args.kwargs["ephemeral"]
+    assert len(ctx.message.payloads) == 1
+    assert ctx.message.payloads[-1]["embed"].title == "CHUNITHM-NET"
+    click.followup.send.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_data_landing_shows_accounts_and_direct_controls_without_cross_links(ctx):
+async def test_data_landing_shows_net_without_historical_source_controls(ctx):
     from chuni_penguin.database import Cookie, PlayerSource
 
     async def seed(db):
@@ -1006,32 +1015,33 @@ async def test_data_landing_shows_accounts_and_direct_controls_without_cross_lin
     await ctx.bot.database.writer.execute_fn(seed)
     view = await show_account(ctx)
     embed = ctx.message.payloads[-1]["embed"]
-    assert embed.title == "CHUNITHM-NET" and "已連結" in embed.description
-    source_menu = next(
-        item
-        for item in view.children
-        if isinstance(item, discord.ui.Select)
-        and item.custom_id == "penguin:panel:source"
-    )
-    assert [(opt.label, opt.description) for opt in source_menu.options] == [
-        ("CHUNITHM-NET", "已連結"),
-        ("Chunirec", "已連結 · 已同步"),
-        ("Chunilib 匯出檔", "未匯入"),
-    ]
+    assert embed.title == "CHUNITHM-NET"
+    assert "已連結" in embed.description or "已登入" in embed.description
+    assert "Chunirec" not in str(view.to_components())
+    assert "Chunilib" not in str(view.to_components())
+    assert "penguin:panel:source" not in str(view.to_components())
     assert "fixture-cookie" not in str(embed.to_dict())
     assert "fixture-encrypted-value" not in str(embed.to_dict())
-    assert {
-        item.action for item in view.children if getattr(item, "row", None) == 0
-    } == {"run_sync", "account_settings"}
-    menu = next(item for item in view.children if isinstance(item, PanelMenu))
-    assert [item.value for item in menu.options] == [
+    actions = [item.action for item in view.children if hasattr(item, "action")]
+    assert set(actions) == {
+        "run_sync",
+        "account_settings",
         "b50",
         "all30",
         "recent",
-        "source_scores",
-    ]
-    assert menu.options[1].label == "All 30"
-    assert "日服" in menu.options[1].description
+        "input:source_scores",
+        "daily",
+    }
+    assert len(actions) == len(set(actions))
+    assert not any(isinstance(item, discord.ui.Select) for item in view.children)
+    assert [
+        item.label
+        for item in view.children
+        if getattr(item, "row", None) == 0 and hasattr(item, "action")
+    ] == ["同步成績", "Best 50", "All 30", "最近遊玩"]
+    assert any(
+        field.name == "All 30" and "日服" in field.value for field in embed.fields
+    )
     assert all("IP" not in getattr(item, "label", "") for item in view.children)
     assert_rows(view)
 
@@ -1053,6 +1063,9 @@ async def test_category_menus_stay_separate_and_song_contains_only_single_song_a
     ):
         session_for(ctx).route = PanelRoute(section)
         menu = PanelMenu(ctx)
+        if section == "b50":
+            option = next(item for item in menu.options if item.value == "all30")
+            assert option.label == "All 30" and "日服" in option.description
         assert all(
             option.value == "back" or group_for(option.value) == group_for(section)
             for option in menu.options
@@ -1063,10 +1076,9 @@ async def test_category_menus_stay_separate_and_song_contains_only_single_song_a
     from chuni_penguin.ui.song_details import SongMoreSelect
 
     menu = next(item for item in view.children if isinstance(item, SongMoreSelect))
-    assert {
-        option.value for option in menu.options if option.value.startswith("panel:")
-    } == {"panel:alias"}
-    assert "返回主選單" in {getattr(item, "label", "") for item in view.children}
+    assert not any(option.value.startswith("panel:") for option in menu.options)
+    assert ctx.bot.tree.get_command("alias") is not None
+    assert "返回主選單" not in {getattr(item, "label", "") for item in view.children}
     await view.deactivate()
 
 
@@ -1088,6 +1100,7 @@ async def test_cross_category_action_does_not_query_song_or_send_new_message(
 
 @pytest.mark.asyncio
 async def test_sync_returns_status_to_same_data_landing_message(ctx, monkeypatch):
+    await link_net_fixture(ctx)
     await show_account(ctx)
     sync = AsyncMock(return_value="同步完成")
     monkeypatch.setattr(ctx.bot.get_cog("V2Players"), "sync_native", sync)
@@ -1095,7 +1108,7 @@ async def test_sync_returns_status_to_same_data_landing_message(ctx, monkeypatch
     await navigate(ctx, changed, "run_sync")
     assert session_for(ctx).route.section == "account"
     assert session_for(ctx).message.id == ctx.message.id
-    assert ctx.message.payloads[-1]["embed"].author.name == "主資料介面"
+    assert ctx.message.payloads[-1]["embed"].title == "CHUNITHM-NET"
     assert "同步完成" in ctx.message.payloads[-1]["embed"].description
     changed.followup.send.assert_not_awaited()
     assert ctx.new_private_messages == []
@@ -1105,13 +1118,13 @@ async def test_sync_returns_status_to_same_data_landing_message(ctx, monkeypatch
 async def test_slash_account_result_edits_existing_private_response(ctx, monkeypatch):
     from chuni_penguin.context import PenguinContext
 
-    ctx.command = ctx.bot.panel_commands["account status"]
+    ctx.command = ctx.bot.tree.get_command("account")
     ctx.interaction.command = ctx.command
     ctx.respond_or_edit = MethodType(PenguinContext.respond_or_edit, ctx)
     ctx.reply = AsyncMock(side_effect=AssertionError("must edit the existing response"))
     monkeypatch.setattr(PenguinContext, "from_interaction", AsyncMock(return_value=ctx))
     await ctx.bot.get_cog("V2Players").send_result(ctx.interaction, "狀態已更新")
-    assert ctx.message.payloads[-1]["embeds"][0].author.name == "主資料介面"
+    assert ctx.message.payloads[-1]["embeds"][0].title == "CHUNITHM-NET"
     ctx.interaction.followup.send.assert_not_awaited()
     ctx.reply.assert_not_awaited()
 
@@ -1132,7 +1145,8 @@ async def test_public_poopenguin_result_stays_in_the_same_public_message(
     changed.original_response.return_value = public
     await navigate(ctx, changed, "rng", values={"min_val": "5", "max_val": "5"})
     assert session_for(ctx).message is public and not public.flags.ephemeral
-    assert "5" in public.payloads[-1]["embed"].description
+    assert "5" in public.payloads[-1]["content"]
+    assert public.payloads[-1].get("view") is None
     changed.response.defer.assert_awaited_once_with(thinking=False, ephemeral=False)
     changed.followup.send.assert_not_awaited()
     assert ctx.new_private_messages == []
@@ -1196,12 +1210,15 @@ async def test_real_discord_ephemeral_component_uses_webhook_not_channel_edit(
         side_effect=AssertionError("channel API cannot edit ephemeral messages")
     )
     monkeypatch.setattr(ctx.bot.http, "edit_message", forbidden)
+    private_response = (
+        raw_message if private else {**raw_message, "id": "202", "flags": 64}
+    )
     adapter = SimpleNamespace(
         create_interaction_response=AsyncMock(
             return_value={"interaction": {"id": "999"}}
         ),
-        get_original_interaction_response=AsyncMock(return_value=raw_message),
-        edit_original_interaction_response=AsyncMock(return_value=raw_message),
+        get_original_interaction_response=AsyncMock(return_value=private_response),
+        edit_original_interaction_response=AsyncMock(return_value=private_response),
     )
     token = async_context.set(adapter)
     try:
@@ -1209,21 +1226,28 @@ async def test_real_discord_ephemeral_component_uses_webhook_not_channel_edit(
     finally:
         async_context.reset(token)
     adapter.create_interaction_response.assert_awaited_once()
-    assert (
-        adapter.create_interaction_response.call_args.kwargs["params"].payload["type"]
-        == 6
-    )
+    acknowledgement = adapter.create_interaction_response.call_args.kwargs[
+        "params"
+    ].payload
+    if private:
+        assert acknowledgement["type"] == 6
+    else:
+        assert acknowledgement["type"] == 5 and acknowledgement["data"]["flags"] & 64
     adapter.edit_original_interaction_response.assert_awaited_once()
     sent = adapter.edit_original_interaction_response.call_args.kwargs["payload"]
-    assert sent["embeds"][0]["author"]["name"] == "主資料介面"
-    assert isinstance(session_for(ctx).message, discord.InteractionMessage)
-    assert session_for(ctx).message.id == 101
+    assert sent["embeds"][0]["title"] == "CHUNITHM-NET"
+    response = session_for(ctx).message
+    if private:
+        assert isinstance(response, discord.InteractionMessage)
+    else:
+        assert response is ctx.message and not response.flags.ephemeral
+    assert response.id == 101
     forbidden.assert_not_awaited()
     session_for(ctx).active_view.stop()
 
 
 @pytest.mark.asyncio
-async def test_reduced_slash_entries_retain_poopenguin_and_original_compare(ctx):
+async def test_direct_slash_entries_retain_poopenguin_and_original_compare(ctx):
     names = {
         command.name
         for command in ctx.bot.tree.get_commands()
@@ -1231,11 +1255,23 @@ async def test_reduced_slash_entries_retain_poopenguin_and_original_compare(ctx)
     }
     assert names == {
         "help",
-        "menu",
         "account",
+        "login",
+        "song",
+        "song_search",
+        "rating_chart",
         "chart",
         "score",
-        "tools",
+        "b50",
+        "recent",
+        "find",
+        "tags",
+        "alias",
+        "calculate",
+        "rating",
+        "const",
+        "border",
+        "anmitsu",
         "dailyupdate",
         "compare",
         "permissions",
@@ -1263,6 +1299,7 @@ async def test_reduced_slash_entries_retain_poopenguin_and_original_compare(ctx)
         "add",
         "search",
     }
+    assert ctx.bot.tree.get_command("login").parameters == []
     assert ctx.bot.tree.get_command("sync") is None
     assert ctx.bot.panel_commands["sync"].checks
     assert ctx.bot.panel_commands["account delete"].callback
@@ -1273,8 +1310,25 @@ async def test_reduced_slash_entries_retain_poopenguin_and_original_compare(ctx)
         "View your score", type=discord.AppCommandType.message
     )
     compare = ctx.bot.tree.get_command("compare")
-    assert {p.name for p in compare.parameters} == {"user", "kamaitachi"}
+    assert {p.name for p in compare.parameters} == {"user"}
     assert all(not p.required for p in compare.parameters)
+
+
+@pytest.mark.asyncio
+async def test_help_finds_slash_only_song_and_private_login(ctx, monkeypatch):
+    from chuni_penguin.cogs.help import help_command_autocomplete
+    from chuni_penguin.context import PenguinContext
+
+    ctx.command = ctx.bot.tree.get_command("help")
+    monkeypatch.setattr(PenguinContext, "from_interaction", AsyncMock(return_value=ctx))
+    choices = await help_command_autocomplete(ctx.interaction, "song")
+    assert "song" in {c.value for c in choices}
+    for name in ("song", "login", "b50", "recent"):
+        await ctx.command.callback(ctx.interaction, name)
+        page = ctx.message.payloads[-1]["embed"]
+        assert page.title.startswith(f"/{name}")
+        assert not page.footer.text
+        assert "clal" not in str(page.to_dict())
 
 
 @pytest.mark.asyncio
@@ -1285,9 +1339,13 @@ async def test_compare_slash_calls_original_recent_message_flow(ctx, monkeypatch
     original = AsyncMock()
     monkeypatch.setattr(ctx.bot.panel_score_queries, "_compare_inner", original)
     monkeypatch.setattr(PenguinContext, "from_interaction", AsyncMock(return_value=ctx))
-    await compare_entry.callback(ctx.interaction, None, False)
-    original.assert_awaited_once_with(ctx, None, kamaitachi=False)
-    ctx.interaction.response.defer.assert_not_awaited()
+    await compare_entry.callback(ctx.interaction, None)
+    original.assert_awaited_once()
+    assert original.call_args.args[:2] == (ctx, None)
+    assert not original.call_args.kwargs.get("kamaitachi")
+    ctx.interaction.response.defer.assert_awaited_once_with(
+        ephemeral=True, thinking=True
+    )
 
 
 @pytest.mark.asyncio
@@ -1315,145 +1373,42 @@ async def test_public_token_action_uses_private_overlay_without_editing_public_m
 
 
 @pytest.mark.asyncio
-async def test_import_upload_checks_owner_and_size_before_reading_or_importing(
-    ctx, monkeypatch
-):
-    from chuni_penguin.ui.panel import ImportPlayerModal
-
-    importer = AsyncMock()
-    monkeypatch.setattr(
-        ctx.bot.get_cog("V2Players").sources, "import_chunilib", importer
-    )
-    modal = ImportPlayerModal(ctx)
-    attachment = SimpleNamespace(size=5 * 1024 * 1024 + 1, read=AsyncMock())
-    modal.upload._values = [attachment]
-    stranger = interaction(ctx, user_id=22)
-    await modal.on_submit(stranger)
-    stranger.response.send_message.assert_awaited_once()
-    stranger.response.defer.assert_not_awaited()
-    await modal.on_submit(interaction(ctx))
-    attachment.read.assert_not_awaited()
-    importer.assert_not_awaited()
-    assert "5 MiB" in ctx.message.payloads[-1]["embed"].description
-    modal.stop()
-
-
-@pytest.mark.asyncio
-async def test_import_upload_is_reachable_and_imports_only_owner_into_same_private_result(
-    ctx, monkeypatch
-):
-    from chuni_penguin.ui.panel import ImportPlayerModal
-
-    session_for(ctx).route = PanelRoute("account")
-    clicked = interaction(ctx)
-    await navigate(ctx, clicked, "import")
-    modal = clicked.response.send_modal.call_args.args[0]
-    assert isinstance(modal, ImportPlayerModal)
-    importer = AsyncMock(return_value={"records": [], "mapped": 0, "unmapped": 0})
-    monkeypatch.setattr(
-        ctx.bot.get_cog("V2Players").sources, "import_chunilib", importer
-    )
-    attachment = SimpleNamespace(size=2, read=AsyncMock(return_value=b"{}"))
-    modal.upload._values = [attachment]
-    submitted = interaction(ctx)
-    await modal.on_submit(submitted)
-    importer.assert_awaited_once_with(11, b"{}")
-    assert session_for(ctx).route.source == "chunilib:export"
-    assert ctx.message.payloads[-1]["embed"].author.name == "主資料介面"
-    submitted.followup.send.assert_not_awaited()
-    modal.stop()
-
-
-@pytest.mark.asyncio
-async def test_account_source_scores_preserve_unmapped_imported_records(
-    ctx, monkeypatch
-):
-    session_for(ctx).route = PanelRoute("account", source="chunilib:export")
-    lookup = AsyncMock(
-        return_value=[
-            {
-                "id": "chunilib:export:local-only",
-                "title": "Unmapped source title",
-                "diff": "MAS",
-                "score": 1009000,
-            }
-        ]
-    )
-    monkeypatch.setattr(ctx.bot.get_cog("V2Players"), "matching_rows", lookup)
-    await navigate(
-        ctx,
-        interaction(ctx),
-        "source_scores",
-        values={"query": "Unmapped source title"},
-    )
-    lookup.assert_awaited_once()
-    assert lookup.call_args.args[1:] == ("Unmapped source title", "chunilib:export")
-    assert session_for(ctx).route.section == "source_scores"
-    assert "1,009,000" in ctx.message.payloads[-1]["embeds"][0].description
-    assert ctx.message.payloads[-1]["embeds"][0].title == "Unmapped source title"
-
-
-@pytest.mark.asyncio
-async def test_three_account_sources_chunilib_homepage_and_chunirec_region(ctx):
+@pytest.mark.parametrize("source", ["chunilib:export", "chunirec:jp", "chunirec:jp2"])
+async def test_retired_panel_sources_cannot_open_import_or_link_dialogs(ctx, source):
     from chuni_penguin.database import PlayerSource
-    from chuni_penguin.ui.account_state import CHUNILIB_URL
-    from chuni_penguin.ui.panel import ChunirecRegionSelect, SourceSelect
 
-    await ctx.bot.database.writer.add(
-        PlayerSource(
-            discord_id=11,
-            source="chunirec:jp",
-            credential="fixture-value",
-            status="synced",
-        )
+    snapshot = PlayerSource(
+        discord_id=11,
+        source=source,
+        payload='{"records": []}',
+        status="synced",
+        credential="old-record",
     )
-    await show_account(ctx)
-    assert ctx.response.payloads[-1]["embed"].title == "CHUNITHM-NET"
-    anchor = ctx.response
-    source = next(
-        c for c in session_for(ctx).active_view.children if isinstance(c, SourceSelect)
+    await ctx.bot.database.writer.add(snapshot)
+    session = session_for(ctx)
+    session.route = PanelRoute("account", source=source)
+    view = await show_account(ctx)
+    assert session.route.source == "net"
+    visible = str(view.to_components()) + str(
+        ctx.response.payloads[-1]["embed"].to_dict()
     )
-    assert [c.label for c in source.options] == [
-        "CHUNITHM-NET",
-        "Chunirec",
-        "Chunilib 匯出檔",
-    ]
-    source._values = ["chunilib:export"]
-    await source.callback(interaction(ctx))
-    assert ctx.response is anchor
-    view = session_for(ctx).active_view
-    assert any(
-        isinstance(c, discord.ui.Button) and c.url == CHUNILIB_URL
-        for c in view.children
-    )
-    assert CHUNILIB_URL == "https://chuni.tsaibee.org/"
-    assert any(getattr(c, "action", None) == "import" for c in view.children)
-    assert_rows(view)
-    source = next(c for c in view.children if isinstance(c, SourceSelect))
-    source._values = ["chunirec:jp2"]
-    await source.callback(interaction(ctx))
-    region = next(
-        c
-        for c in session_for(ctx).active_view.children
-        if isinstance(c, ChunirecRegionSelect)
-    )
-    assert [(c.value, c.description) for c in region.options] == [
-        ("chunirec:jp2", "未連結"),
-        ("chunirec:jp", "已連結 · 已同步"),
-    ]
-    region._values = ["chunirec:jp"]
-    await region.callback(interaction(ctx))
-    assert session_for(ctx).route.source == "chunirec:jp"
-    assert ctx.response is anchor
-    view = session_for(ctx).active_view
-    source = next(c for c in view.children if isinstance(c, SourceSelect))
-    assert len(source.options) == 3
-    assert next(o for o in source.options if o.default).value == "chunirec:jp"
-    assert_rows(view)
+    for retired in (
+        "import_player",
+        "link_source",
+        "chunirec",
+        "chunilib",
+        "old-record",
+    ):
+        assert retired not in visible.lower()
+    view.stop()
+    async with ctx.bot.begin_db_read() as db:
+        assert (await db.get(PlayerSource, (11, source))).payload == '{"records": []}'
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("entry,tab", [("chart", "view"), ("score", "scores")])
+@pytest.mark.parametrize(
+    "entry,tab", [("song", "overview"), ("chart", "view"), ("score", "scores")]
+)
 async def test_song_entry_preserves_requested_initial_view_and_optional_search(
     ctx, monkeypatch, entry, tab
 ):
@@ -1470,14 +1425,59 @@ async def test_song_entry_preserves_requested_initial_view_and_optional_search(
     assert command.get_parameter("query").autocomplete
     await command.callback(interaction(ctx), "gengaozo")
     show.assert_awaited_once_with(ctx, "gengaozo", tab=tab)
-    await command.callback(interaction(ctx))
-    assert session_for(ctx).route.section == entry
-    view = session_for(ctx).active_view
-    assert [c.label for c in view.children if isinstance(c, discord.ui.Button)] == [
-        "返回主選單",
-        "關閉"
-    ]
-    assert_rows(view)
+    blank = interaction(ctx)
+    await command.callback(blank)
+    modal = blank.response.send_modal.call_args.args[0]
+    assert isinstance(modal, discord.ui.Modal)
+    assert len(modal.children) == 1
+    modal.query._value = "  gengaozo  "
+    show.reset_mock()
+    submit = interaction(ctx)
+    await modal.on_submit(submit)
+    show.assert_awaited_once_with(ctx, "gengaozo", tab=tab)
+    assert ctx.interaction is submit
+    assert ctx._song_mode == ("browse" if entry == "song" else "direct")
+    modal.stop()
+
+
+@pytest.mark.asyncio
+async def test_login_opens_existing_private_net_flow_and_returns_to_account(
+    ctx, monkeypatch
+):
+    from chuni_penguin.context import PenguinContext
+    from chuni_penguin.ui.login import LoginFlowView
+
+    ctx.command = ctx.bot.tree.get_command("login")
+    monkeypatch.setattr(PenguinContext, "from_interaction", AsyncMock(return_value=ctx))
+    monkeypatch.setattr(ctx.bot, "wait_for", AsyncMock(side_effect=TimeoutError))
+    await ctx.command.callback(ctx.interaction)
+    ctx.interaction.response.defer.assert_awaited_once_with(
+        ephemeral=True, thinking=True
+    )
+    assert any(isinstance(p.get("view"), LoginFlowView) for p in ctx.message.payloads)
+    session = session_for(ctx)
+    assert session.route.section == "account"
+    assert not session.busy and session.pending_login is None
+
+
+@pytest.mark.asyncio
+async def test_score_modal_preserves_private_delivery(ctx, monkeypatch):
+    import chuni_penguin.ui.panel as panel
+    from chuni_penguin.context import PenguinContext
+
+    ctx.user_config.privacy_mode = True
+    await ctx.bot.services.users.save_user_config(ctx.user_config, is_new=True)
+    monkeypatch.setattr(PenguinContext, "from_interaction", AsyncMock(return_value=ctx))
+    monkeypatch.setattr(panel, "show_song", AsyncMock())
+    opening = interaction(ctx)
+    await ctx.bot.tree.get_command("score").callback(opening, "  ")
+    modal = opening.response.send_modal.call_args.args[0]
+    modal.query._value = "fixture"
+    submit = interaction(ctx)
+    await modal.on_submit(submit)
+    submit.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+    assert ctx._panel_private
+    modal.stop()
 
 
 @pytest.mark.asyncio
@@ -1485,12 +1485,14 @@ async def test_song_entry_preserves_requested_initial_view_and_optional_search(
 async def test_private_source_search_never_edits_public_parent(ctx, monkeypatch, fail):
     from chuni_penguin.services.player_sources import SourceError
 
+    await link_net_fixture(ctx)
+
     saved = await ctx.bot.services.users.fetch_user_config(11)
     saved.privacy_mode = True
     await ctx.bot.services.users.save_user_config(saved, is_new=True)
     parent = ctx.message
     parent.flags.ephemeral = False
-    session_for(ctx).route = PanelRoute("account", source="chunilib:export")
+    session_for(ctx).route = PanelRoute("account", source="net")
     await show_account(ctx)
     old_payloads = list(parent.payloads)
     private = Message()
@@ -1525,64 +1527,23 @@ async def test_private_source_search_never_edits_public_parent(ctx, monkeypatch,
 
 
 @pytest.mark.asyncio
-async def test_region_with_rejected_saved_credential_offers_reconnect(ctx):
-    from chuni_penguin.database import PlayerSource
-
-    await ctx.bot.database.writer.merge(
-        PlayerSource(
-            discord_id=11,
-            source="chunirec:jp",
-            credential="fixture",
-            payload="{}",
-            status="failed; invalid credential",
-            synced_at="2026-11-21T08:30:00+00:00",
-        )
-    )
-    session_for(ctx).route = PanelRoute("account", source="chunirec:jp")
-    view = await show_account(ctx)
-    embed = ctx.response.payloads[-1]["embed"]
-    assert embed.title == "Chunirec · jp" and "憑證已失效" in embed.description
-    assert embed.fields[0].name == "最後成功同步"
-    assert embed.fields[0].value == "<t:1795249800:f>"
-    assert any(
-        isinstance(item, discord.ui.Button)
-        and getattr(item, "action", None) == "link_source"
-        and item.label == "重新連結"
-        for item in view.children
-    )
-
-
-@pytest.mark.asyncio
-async def test_chunirec_modal_uses_submission_webhook_from_public_button(
-    ctx, monkeypatch
+@pytest.mark.parametrize("locale", ["zh-TW", "en-US"])
+@pytest.mark.parametrize("old_action", ["link_source", "import_player", "mixed_scores"])
+async def test_stale_controls_do_not_reopen_imports_or_query_net(
+    ctx, monkeypatch, locale, old_action
 ):
-    from chuni_penguin.cogs.v2_players import ChunirecLinkModal
-    from chuni_penguin.context import PenguinContext
-    from chuni_penguin.ui.panel import sensitive_context
-
-    cog = ctx.bot.get_cog("V2Players")
-    ctx.message.flags.ephemeral = False
-    ctx.respond_or_edit = MethodType(PenguinContext.respond_or_edit, ctx)
-    button = interaction(ctx)
-    # The public parent can be refreshed separately with its own safe status.
-    original = sensitive_context(ctx, button)
-    original._account_parent = None
-    modal = ChunirecLinkModal(cog, 11, "jp", ctx=original)
-    modal.token._value = "fixture-token"
-    target = Message()
-    target.id = 202
-    submit = interaction(ctx)
-    submit.original_response.return_value = target
-    submit.edit_original_response.side_effect = target.edit
-    submit.data = {"components": [{"type": 4, "value": "fixture-token"}]}
-    monkeypatch.setattr(
-        cog.sources,
-        "sync_chunirec",
-        AsyncMock(return_value={"records": [], "mapped": 0, "unmapped": 0}),
-    )
-    await modal.on_submit(submit)
-    button.edit_original_response.assert_not_awaited()
-    submit.edit_original_response.assert_awaited_once()
-    assert target.payloads[-1]["embeds"][0].title == "Chunirec · jp"
-    assert modal.token.value == "" and original.interaction.data == {}
-    assert ctx.message.payloads == []
+    players = ctx.bot.get_cog("V2Players")
+    search = AsyncMock()
+    sync = AsyncMock()
+    monkeypatch.setattr(players, "matching_rows", search)
+    monkeypatch.setattr(players, "sync_native", sync)
+    await show_account(ctx)
+    click = interaction(ctx)
+    click.locale = locale
+    await navigate(ctx, click, old_action)
+    search.assert_not_called()
+    sync.assert_not_called()
+    click.response.send_modal.assert_not_called()
+    assert session_for(ctx).route.source == "net"
+    assert "Chunirec" not in str(ctx.message.payloads[-1])
+    assert "Chunilib" not in str(ctx.message.payloads[-1])

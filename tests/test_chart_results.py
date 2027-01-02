@@ -117,7 +117,8 @@ def test_results_render_current_page_with_canonical_ids_and_human_labels():
     ]
     embed = view._kwargs()["embed"]
     assert "11. **14+ · MASTER** Fixture song 11" in embed.description
-    assert "收錄版本：X-VERSE · 狀態：可遊玩" in embed.description
+    assert len(embed.description.splitlines()) == 10
+    assert "X-VERSE · 可遊玩" in select.options[0].description
     assert "12. **14+ · MASTER** Fixture song 12" in embed.description
     assert "國際版未開放" in embed.description
     assert embed.footer.text == "14+ · tags: jack · 第 2/3 頁"
@@ -184,6 +185,22 @@ async def test_pagination_edits_the_same_message_and_rebuilds_current_page_optio
     assert edited["embed"].footer.text == "第 2/3 頁"
 
 
+def test_same_title_and_level_still_distinguish_worlds_end_editions():
+    first, second = charts(2)
+    for chart in (first, second):
+        chart.song.title = "Ixion"
+        chart.song.available = True
+        chart.difficulty = "WE"
+        chart.level = "狂☆☆☆"
+    view = ChartResultsView(FakeContext(), [first, second], title="篩選譜面")
+    menu = item_by_custom_id(view, "chart_results:chart")
+    assert [item.value for item in menu.options] == ["1", "2"]
+    assert "#1001" in menu.options[0].label
+    assert "#1002" in menu.options[1].label
+    assert "#1001" in view._kwargs()["embed"].description
+    assert not any(c.custom_id == "chart_results:next" for c in view.children)
+
+
 def test_components_stay_within_discord_limits_and_own_their_navigation():
     ctx = FakeContext()
     view = ChartResultsView(ctx, charts(27), title="搜尋結果")
@@ -212,6 +229,17 @@ def test_components_stay_within_discord_limits_and_own_their_navigation():
 
 
 @pytest.mark.asyncio
+async def test_single_page_timeout_keeps_chart_results_and_query_only():
+    ctx = FakeContext()
+    view = ChartResultsView(ctx, charts(1), title="搜尋結果", query_label="14+")
+    view.message = FakeMessage(private=False)
+    assert view._kwargs()["embed"].footer.text == "14+"
+    await view.on_timeout()
+    assert view.message.payloads == [{"view": None}]
+    assert view.is_finished()
+
+
+@pytest.mark.asyncio
 async def test_owner_and_inactive_guards_report_stale_controls():
     ctx = FakeContext()
     view = ChartResultsView(ctx, charts(1), title="搜尋結果")
@@ -223,7 +251,7 @@ async def test_owner_and_inactive_guards_report_stale_controls():
     stale = fake_interaction(ctx)
     view._panel_inactive = True
     assert await view.interaction_check(stale) is False
-    assert stale.response.messages[0][0][0] == "此頁面已失效，請使用 /menu 重新開啟。"
+    assert stale.response.messages[0][0][0] == "已關閉。"
     assert stale.response.messages[0][1]["ephemeral"] is True
 
 
@@ -235,7 +263,7 @@ async def test_expired_controls_are_reported():
     interaction = fake_interaction(ctx)
 
     assert await view.interaction_check(interaction) is False
-    assert interaction.response.messages[0][0][0] == "此頁面已失效，請使用 /menu 重新開啟。"
+    assert interaction.response.messages[0][0][0] == "已關閉。"
 
 
 @pytest.mark.asyncio
@@ -254,3 +282,43 @@ async def test_modify_and_return_buttons_delegate_to_panel_routes(monkeypatch):
     navigate.reset_mock()
     await item_by_custom_id(view, "chart_results:song_home").callback(interaction)
     navigate.assert_awaited_once_with(ctx, interaction, "song_home")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "locale,label,missing",
+    [
+        ("en-US", "Community tags", "No matching tags."),
+        ("zh-TW", "人工標籤", "沒有符合的標籤。"),
+    ],
+)
+async def test_tags_show_the_matching_chart_in_the_viewer_language(
+    monkeypatch, locale, label, missing
+):
+    from chuni_penguin.cogs.v2_chart import ChartCog
+    from chuni_penguin.context import PenguinContext
+
+    ctx = FakeContext(section="tags")
+    ctx.interaction.locale = locale
+    changed = fake_interaction(ctx)
+    changed.locale = locale
+    ctx.bot = SimpleNamespace()
+    monkeypatch.setattr(PenguinContext, "from_interaction", AsyncMock(return_value=ctx))
+    row = {"title": "Test Song", "difficulty": "MAS", "tags": ["trill"]}
+    cog = SimpleNamespace(
+        service=SimpleNamespace(tag_matches=AsyncMock(side_effect=[[(12, row)], []]))
+    )
+    await ChartCog.tags.callback(cog, changed, "trill")
+    payload = ctx.respond_or_edit.call_args.kwargs
+    card = payload["embeds"][0]
+    assert payload["ephemeral"]
+    assert card.title == f"{label} · trill"
+    assert "Test Song" in card.description and "MAS" in card.description
+    assert "來源列" not in card.description
+    assert card.footer.text is None
+    assert not any(
+        getattr(control, "label", "") == "1/1" for control in payload["view"].children
+    )
+    payload["view"].stop()
+    await ChartCog.tags.callback(cog, changed, "empty")
+    changed.followup.send.assert_awaited_once_with(missing, ephemeral=True)

@@ -50,7 +50,10 @@ class RecentScoresCog(commands.Cog, name="RecentScores"):
                 profile,
                 ctx.user_config.synthesis_alt_jacket,
             )
-            await view.start()
+            if getattr(ctx, "_standalone_ui", False):
+                await view.send_summary()
+            else:
+                await view.start()
         except BaseException:
             if view is None:
                 if client is not None:

@@ -19,6 +19,7 @@ from chuni_penguin.application.offline import (
 from chuni_penguin.config import Config, use_config
 from chuni_penguin.database import PersonalBest, PlayerSource, Song, UserConfig
 from chuni_penguin.privacy import private_command, private_text_check
+from chuni_penguin.services import chunirec_lifecycle
 from chuni_penguin.services.database import DatabaseService
 from chuni_penguin.services.phase1_charts import Phase1Charts
 from chuni_penguin.services.player_sources import (
@@ -29,7 +30,10 @@ from chuni_penguin.services.player_sources import (
 
 
 @pytest_asyncio.fixture
-async def database(tmp_path):
+async def database(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        chunirec_lifecycle, "time", lambda: chunirec_lifecycle.SHUTDOWN - 1
+    )
     url = await create_fixture_database(tmp_path / "test.sqlite3")
     database = DatabaseService(
         Config.from_mapping({"bot": {"db_connection_string": url}})
@@ -81,66 +85,49 @@ def transport(*, status=200, rows=None, account_id=7):
     return httpx.MockTransport(handler)
 
 
-@pytest.mark.asyncio
-async def test_sync_owner_ids_encryption_and_source_isolation(database, tmp_path):
-    service = PlayerSourceService(
-        database,
-        vault_path=tmp_path / "key",
-        transport=transport(
-            rows=[record(), record(id="unknown", title="Offline fixture")]
-        ),
-    )
-    result = await service.sync_chunirec(11, token="user-secret-token")
-    assert (result["mapped"], result["unmapped"]) == (1, 1)
-    row = await service.get(11, "chunirec:jp2")
-    assert "user-secret-token" not in row.credential + row.payload
-    assert "NEVER_STORE" not in row.payload
-    assert service.vault.open(row.credential) == "user-secret-token"
-    async with database.read_sessionmaker() as session:
-        pb = (await session.scalars(select(PersonalBest))).one()
-        assert (pb.discord_id, pb.network, pb.song_id) == (
-            11,
-            "chunirec:jp2",
-            900000001,
+async def seed_archived_import(database, owner=11, source="chunirec:jp2"):
+    await database.writer.add(
+        PlayerSource(
+            discord_id=owner,
+            source=source,
+            status="synced",
+            synced_at="2026-10-01T00:00:00+00:00",
+            payload=json.dumps({"records": [record()]}),
+            credential="legacy-unread",
         )
-    assert await service.get(12, "chunirec:jp2") is None
-    await service.sync_chunirec(11, token="another-secret", region="jp")
-    await service.unlink(11, "chunirec:jp2")
-    assert await service.get(11, "chunirec:jp2") is None
-    assert await service.get(11, "chunirec:jp") is not None
+    )
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", [401, 403, 404, 429, 500])
-async def test_failed_sync_preserves_snapshot_and_redacts_token(
-    database, tmp_path, status
+@pytest.mark.parametrize("region", ["jp", "jp2"])
+@pytest.mark.parametrize("new_token", [None, "owner-test-value"])
+async def test_prior_sources_are_immutable_and_never_contacted(
+    database, tmp_path, region, new_token
 ):
-    service = PlayerSourceService(
-        database, vault_path=tmp_path / "key", transport=transport()
-    )
-    await service.sync_chunirec(11, token="private-token")
-    old = await service.get(11, "chunirec:jp2")
-    service.transport = transport(status=status)
-    with pytest.raises(SourceError) as error:
-        await service.sync_chunirec(11)
-    assert "private-token" not in str(error.value)
-    new = await service.get(11, "chunirec:jp2")
-    assert new.payload == old.payload and new.synced_at == old.synced_at
-    assert new.status.startswith("failed")
+    calls = []
 
+    async def no_request(request):
+        calls.append(request.method)
+        raise AssertionError("Retired synchronization must not contact any endpoint")
 
-@pytest.mark.asyncio
-async def test_token_account_swap_and_invalid_rows_do_not_replace(database, tmp_path):
     service = PlayerSourceService(
-        database, vault_path=tmp_path / "key", transport=transport()
+        database, vault_path=tmp_path / "key", transport=httpx.MockTransport(no_request)
     )
-    await service.sync_chunirec(11, token="first-token")
-    old = (await service.get(11, "chunirec:jp2")).payload
-    for bad in (transport(account_id=99), transport(rows=[record(score=1010001)])):
-        service.transport = bad
-        with pytest.raises(SourceError):
-            await service.sync_chunirec(11, token="second-token")
-        assert (await service.get(11, "chunirec:jp2")).payload == old
+    for uid in (11, 12):
+        for name in ("chunirec:jp", "chunirec:jp2"):
+            await seed_archived_import(database, uid, name)
+    with pytest.raises(SourceError, match="NET") as rejected:
+        await service.sync_chunirec(11, token=new_token, region=region)
+    assert calls == []
+    assert not (tmp_path / "key").exists()
+    assert "owner-test-value" not in str(rejected.value)
+    for uid in (11, 12):
+        for name in ("chunirec:jp", "chunirec:jp2"):
+            row = await service.get(uid, name)
+            assert row.credential == "legacy-unread"
+            assert row.status == "synced"
+            assert row.synced_at == "2026-10-01T00:00:00+00:00"
+            assert json.loads(row.payload) == {"records": [record()]}
 
 
 @pytest.mark.asyncio
@@ -170,27 +157,15 @@ async def test_import_chunilib_keeps_namespace_and_ignores_secrets(database, tmp
 
 
 @pytest.mark.asyncio
-async def test_unlink_waits_for_inflight_sync_without_resurrection(database, tmp_path):
-    started, release = asyncio.Event(), asyncio.Event()
-    service = PlayerSourceService(
-        database, vault_path=tmp_path / "key", transport=transport()
-    )
-    original = service._fetch
-
-    async def delayed(token, region):
-        started.set()
-        await release.wait()
-        return await original(token, region)
-
-    service._fetch = delayed
-    sync = asyncio.create_task(service.sync_chunirec(11, token="token"))
-    await started.wait()
-    unlink = asyncio.create_task(service.unlink(11, "chunirec:jp2"))
-    await asyncio.sleep(0)
-    assert not unlink.done()
-    release.set()
-    await asyncio.gather(sync, unlink)
+async def test_stale_request_cannot_resurrect_an_unlinked_archive(database, tmp_path):
+    service = PlayerSourceService(database, vault_path=tmp_path / "key")
+    await seed_archived_import(database)
+    await seed_archived_import(database, source="chunirec:jp")
+    await service.unlink(11, "chunirec:jp2")
+    with pytest.raises(SourceError):
+        await service.sync_chunirec(11, token="offline-fixture")
     assert await service.get(11, "chunirec:jp2") is None
+    assert (await service.get(11, "chunirec:jp")).status == "synced"
 
 
 @pytest.mark.parametrize(
@@ -220,13 +195,14 @@ async def test_private_default_and_comparison_access(database, tmp_path):
     )
     ctx = SimpleNamespace(author=SimpleNamespace(id=1))
     with pytest.raises(SourceError, match="sharing"):
-        await cog.source_rows(ctx, "chunirec:jp2", SimpleNamespace(id=500))
+        await cog.source_rows(ctx, "net", SimpleNamespace(id=500), song_id=900000001)
     cog.sources.records.assert_not_awaited()
     settings = await users.fetch_user_config(500)
     settings.privacy_mode = False
     await users.save_user_config(settings, is_new=False)
-    assert await cog.source_rows(ctx, "chunirec:jp2", SimpleNamespace(id=500)) == []
-    cog.sources.records.assert_awaited_once_with(500, "chunirec:jp2")
+    with pytest.raises(SourceError):
+        await cog.source_rows(ctx, "chunirec:jp2", SimpleNamespace(id=500))
+    cog.sources.records.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -282,19 +258,28 @@ def test_all_bundled_statistics_hashes_and_official_ids():
         )
     )
     by_id = {song["id"]: song for song in songs}
-    assert len(service.statistics) == 12
-    for entry in service.statistics:
-        assert entry["chunirec_id"] == by_id[entry["song_id"]]["chunirec_id"]
+    charts = {(e["song_id"], e["difficulty"]): e for e in service.statistics}
+    assert len(charts) == len(service.statistics) == 22
+    assert sum(diff == "MAS" for _, diff in charts) == 12
+    assert {sid for sid, diff in charts if diff == "ADV"} == {972}
+    assert sum(diff == "EXP" for _, diff in charts) == 9
+    for (song_id, difficulty), entry in charts.items():
+        song = by_id[song_id]
+        assert entry["chunirec_id"] == song["chunirec_id"]
         assert entry["source_url"].endswith("/" + entry["chunirec_id"])
+        folder = service.root / "snapshots/statistics" / entry["folder"]
         for name, digest in entry["hashes"].items():
-            assert (
-                hashlib.sha256(
-                    (
-                        service.root / "snapshots/statistics" / entry["folder"] / name
-                    ).read_bytes()
-                ).hexdigest()
-                == digest
-            )
+            assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest
+
+        manifest = json.loads((folder / "manifest.json").read_bytes())
+        chart = next(c for c in song["charts"] if c["difficulty"] == difficulty)
+        assert manifest["title"] == song["title"]
+        assert manifest["chart"]["difficulty_code"] == difficulty
+        assert float(manifest["chart"]["const"]) == chart["const"]
+        if difficulty != "MAS":
+            source = charts[song_id, "MAS"]
+            assert entry["hashes"]["source.html"] == source["hashes"]["source.html"]
+            assert entry["observed_at"] == manifest["fetches"][0]["retrieved_at"]
     assert service.manual == {"charts": []}  # runtime annotations come from SQLite
     assert service.bindings == [] and service.semantics == []
 
@@ -323,17 +308,35 @@ async def test_startup_required_commands_and_safe_defaults():
         "chart",
         "compare",
         "account",
-        "tools",
+        "song",
+        "song_search",
+        "rating_chart",
+        "login",
+        "recent",
+        "b50",
+        "tags",
+        "find",
+        "alias",
+        "calculate",
+        "rating",
+        "const",
+        "border",
+        "anmitsu",
         "gacha",
         "pick",
         "copypasta",
         "keyword",
     } <= set(result["slash_commands"])
-    assert (
-        "info" not in result["slash_commands"]
-        and "scores" not in result["slash_commands"]
+    assert {"info", "scores", "menu", "tools"}.isdisjoint(result["slash_commands"])
+    assert {"menu", "tools", "account", "chart", "scores"} <= set(
+        result["prefix_commands"]
     )
-    for name in ("messages", "vote", "admin", "feed", "ai"):
+    for name in ("messages", "scripture", "keywords"):
+        assert (
+            result["extensions"][f"chuni_penguin.cogs.poopenguin.{name}_cog"]["state"]
+            == "loaded"
+        )
+    for name in ("vote", "admin", "feed", "ai"):
         assert (
             result["extensions"][f"chuni_penguin.cogs.poopenguin.{name}_cog"]["state"]
             == "disabled"
@@ -381,70 +384,16 @@ def fake_interaction(user_id=11):
     )
 
 
-@pytest.mark.asyncio
-async def test_core_source_commands_deliver_private_scores_b50_and_history_limit(
-    database, tmp_path, monkeypatch
-):
-    import chuni_penguin.cogs.v2_players as module
+def test_player_routes_expose_no_personal_source_choices():
     from chuni_penguin.cogs.v2_players import PlayersCog
-    from chuni_penguin.context import PenguinContext
-    from chuni_penguin.services.catalog import UserSettingsService
+    from chuni_penguin.ui.entrypoints import compare_entry, score_entry
 
-    service = PlayerSourceService(
-        database, vault_path=tmp_path / "key", transport=transport()
-    )
-    await service.sync_chunirec(11, token="private-token")
-    users = UserSettingsService(database, Config.from_mapping({}), {})
-    cog = PlayersCog.__new__(PlayersCog)
-    cog.sources = service
-    cog.bot = SimpleNamespace(services=SimpleNamespace(users=users))
-    ctx = SimpleNamespace(author=SimpleNamespace(id=11, display_name="Fixture"))
-    monkeypatch.setattr(PenguinContext, "from_interaction", AsyncMock(return_value=ctx))
-    delivered = []
-
-    class Pagination:
-        def __init__(self, ctx, embeds):
-            delivered.append(embeds)
-
-        async def start(self, *, ephemeral):
-            assert ephemeral is True
-
-    monkeypatch.setattr(module, "EmbedPaginationView", Pagination)
-    score = fake_interaction()
-    await PlayersCog.score.callback(
-        cog, score, query="source title", difficulty="MAS", source="chunirec:jp2"
-    )
-    score.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
-    assert "1,009,000" in delivered[0][0].description
-    assert delivered[0][0].author.name == "Fixture"
-    assert "chunirec:jp2" in delivered[0][0].footer.text and "official-id" in delivered[0][0].footer.text
-    best = fake_interaction()
-    await PlayersCog.b50.callback(cog, best, source="chunirec:jp2")
-    assert "Best 50" in delivered[1][0].title
-    assert "16.85" in delivered[1][0].description
-    recent = fake_interaction()
-    await PlayersCog.recent.callback(cog, recent, source="chunirec:jp2")
-    assert recent.followup.send.call_args.kwargs["ephemeral"] is True
-    assert (
-        "not recent play history"
-        in recent.followup.send.call_args.kwargs["embed"].description
-    )
-    other = fake_interaction()
-    await users.save_user_config(
-        UserConfig(discord_id=22, synthesis_alt_jacket="default", privacy_mode=True),
-        is_new=True,
-    )
-    await PlayersCog.compare.callback(
-        cog,
-        other,
-        user=SimpleNamespace(id=22),
-        query="source title",
-        source="chunirec:jp2",
-    )
-    assert (
-        "not enabled score sharing"
-        in other.followup.send.call_args.kwargs["embed"].description
-    )
+    assert [item.name for item in score_entry.parameters] == ["query"]
+    assert [item.name for item in compare_entry.parameters] == ["user"]
+    assert PlayersCog.b50.parameters == []
+    assert PlayersCog.recent.parameters == []
+    assert not hasattr(PlayersCog, "link")
+    assert not hasattr(PlayersCog, "unlink")
 
 
 @pytest.mark.asyncio
@@ -453,16 +402,18 @@ async def test_native_sync_selects_net_explicitly_and_awaits_cache(
 ):
     from contextlib import asynccontextmanager
 
+    from chuni_penguin.adapters.chunithm_net import ChunithmNetAdapter
     from chuni_penguin.cogs.v2_players import PlayersCog
     from chuni_penguin.context import PenguinContext
 
-    client = SimpleNamespace(
-        NAME="NET fixture",
-        SUPPORTS_DETAILED_RECENT_SCORE=False,
-        get_minimal_profile=AsyncMock(),
-        get_recent_scores=AsyncMock(return_value=[]),
-        get_all_personal_bests=AsyncMock(return_value=[]),
-    )
+    class Adapter(ChunithmNetAdapter):
+        pass
+
+    client = object.__new__(Adapter)
+    client.discord_id = 11
+    client.get_minimal_profile = AsyncMock()
+    client.get_recent_scores = AsyncMock(return_value=[])
+    client.get_all_personal_bests = AsyncMock(return_value=[])
     captured = []
 
     @asynccontextmanager
@@ -479,8 +430,9 @@ async def test_native_sync_selects_net_explicitly_and_awaits_cache(
     ctx = SimpleNamespace(author=SimpleNamespace(id=11))
     monkeypatch.setattr(PenguinContext, "from_interaction", AsyncMock(return_value=ctx))
     interaction = fake_interaction()
-    await PlayersCog.sync.callback(cog, interaction, source="net")
+    await PlayersCog.sync.callback(cog, interaction)
     assert captured == [{"kamaitachi": False, "chunithm_net": True}]
+    client.get_all_personal_bests.assert_awaited_once_with(validate_pages=True)
     async with database.read_sessionmaker() as session:
         row = await session.get(PlayerSource, (11, "net"))
         assert row.status == "synced" and row.synced_at
@@ -503,7 +455,7 @@ async def test_account_deletion_preserves_other_users(database, tmp_path, monkey
         database, vault_path=tmp_path / "key", transport=transport()
     )
     for user_id in (11, 22):
-        await source.sync_chunirec(user_id, token=f"private-{user_id}")
+        await seed_archived_import(database, user_id)
         await database.writer.add(
             Cookie(discord_id=user_id, cookie="private cookie", kamaitachi_token=None)
         )
@@ -578,7 +530,7 @@ def test_review_tool_saves_evidence_and_refuses_duplicate(tmp_path):
     assert json.loads((snapshots / "manual_bindings.json.bak").read_text()) == []
 
 
-def test_real_b50_renderer_has_required_assets(tmp_path):
+def test_real_b50_renderer_has_required_assets(tmp_path, monkeypatch):
     from decimal import Decimal
 
     from PIL import Image
@@ -601,6 +553,8 @@ def test_real_b50_renderer_has_required_assets(tmp_path):
         combo_lamp=ComboLamp.all_justice,
         rating=Decimal("16.70"),
     )
+    monkeypatch.setattr("chuni_penguin.renderers.b50.CACHE_DIR", tmp_path)
+    (tmp_path / "b50").mkdir()
     path = tmp_path / "b50.png"
     with path.open("wb") as stream:
         render_b30(
@@ -662,7 +616,7 @@ async def test_delete_refuses_an_active_recent_view(database, tmp_path, monkeypa
     service = PlayerSourceService(
         database, vault_path=tmp_path / "key", transport=transport()
     )
-    await service.sync_chunirec(11, token="private-token")
+    await seed_archived_import(database)
     cog = PlayersCog.__new__(PlayersCog)
     cog.sources = service
     cog.bot = SimpleNamespace(
@@ -705,14 +659,20 @@ async def test_native_failure_is_recorded_without_false_success(
     )
     interaction = fake_interaction()
     with pytest.raises(commands.CommandError):
-        await PlayersCog.sync.callback(cog, interaction, source="net")
+        await PlayersCog.sync.callback(cog, interaction)
     row = await cog.sources.get(11, "net")
     assert row.status.startswith("failed") and row.synced_at is None
     interaction.followup.send.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_find_filters_difficulty_version_and_reviewed_tags(monkeypatch):
+@pytest.mark.parametrize(
+    "locale,expected",
+    [("en-US", "Community tags unavailable."), ("zh-TW", "暫時無法搜尋標籤。")],
+)
+async def test_find_filters_difficulty_version_and_reviewed_tags(
+    monkeypatch, locale, expected
+):
     from contextlib import asynccontextmanager
 
     from chuni_penguin.cogs.chunithm.search import SearchCog
@@ -756,6 +716,7 @@ async def test_find_filters_difficulty_version_and_reviewed_tags(monkeypatch):
         yield
 
     ctx = SimpleNamespace(
+        interaction=SimpleNamespace(locale=locale),
         author=SimpleNamespace(id=11),
         typing=typing,
         reply=AsyncMock(),
@@ -770,7 +731,8 @@ async def test_find_filters_difficulty_version_and_reviewed_tags(monkeypatch):
     assert captured == [charts[0]]
     ctx.bot.phase1_charts = None
     await callback(cog, ctx, Level("14", 14.0), tag="trill")
-    assert "目前無法使用" in ctx.reply.call_args.args[0]
+    ctx.reply.assert_awaited_once_with(expected, mention_author=False)
+    assert captured == [charts[0]]
 
 
 def test_explicit_played_zero_is_preserved_and_absent_history_is_skipped():

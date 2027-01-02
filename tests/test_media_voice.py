@@ -54,7 +54,8 @@ async def test_mode_button_and_command_follow_guild_language(languages):
     other = VoiceSession(Mock(), channel_for(43), "ffmpeg", Mock())
     panel = ControlView(cog, session)
     interaction = SimpleNamespace(response=SimpleNamespace(defer=AsyncMock()))
-    assert "順序播放" in panel.render().footer.text
+    assert "順序播放" not in panel.render().footer.text
+    assert panel.mode.label == "順序播放"
     for mode, label in (
         (PlaybackMode.ONE, "單曲重複"),
         (PlaybackMode.SHUFFLE, "隨機播放"),
@@ -62,7 +63,7 @@ async def test_mode_button_and_command_follow_guild_language(languages):
     ):
         await panel.mode.callback(interaction)
         assert session.mode is mode
-        assert label in panel.render().footer.text
+        assert label not in panel.render().footer.text
         assert panel.mode.label == queue_embed(session).footer.text == label
         assert other.mode is PlaybackMode.OFF
     assert changed.call_count == interaction.response.defer.await_count == 3
@@ -77,7 +78,7 @@ async def test_mode_button_and_command_follow_guild_language(languages):
     ctx.send.assert_awaited_once_with("Playback mode is now Repeat one.")
     assert panel.render().description == "Nothing is playing."
     assert panel.mode.label == "Repeat one"
-    assert panel.queue.label == queue_embed(session).title == "Queue"
+    assert queue_embed(session).title == "Queue · 0"
     with pytest.raises(commands.CommandError, match="No track to skip"):
         session.skip()
     target = media_voice.PlaybackTarget(session.channel, session)
@@ -86,6 +87,27 @@ async def test_mode_button_and_command_follow_guild_language(languages):
     results = SearchResults(cog, target, [track], 19, "play")
     assert results.select.placeholder == "Choose a video to play"
     assert results.select.options[0].label == track.title
+
+    # The shared controls stay in the server language when a listener checks progress.
+    listener = SimpleNamespace(
+        locale=discord.Locale.taiwan_chinese,
+        response=SimpleNamespace(send_message=AsyncMock()),
+    )
+    await panel.queue.callback(listener)
+    sent = listener.response.send_message.await_args.kwargs
+    assert sent["ephemeral"] and sent["embed"].title == "播放清單 · 0"
+    await panel.now.callback(listener)
+    now = listener.response.send_message.await_args
+    assert now.kwargs["ephemeral"] and now.args[0] == "目前沒有播放中的歌曲。"
+    assert panel.render().description == "Nothing is playing."
+
+    panel.message = SimpleNamespace(edit=AsyncMock())
+    panel.stop()
+    await panel.on_timeout()
+    await panel._refresh_task
+    expired = panel.message.edit.await_args.kwargs
+    assert expired["view"] is None
+    assert expired["embed"].description == "Nothing is playing."
 
 
 @pytest.mark.asyncio
@@ -464,11 +486,22 @@ async def test_slash_commands_prefix_aliases_and_control_rows(monkeypatch, langu
         panel = send.await_args.kwargs["view"]
         rows = defaultdict(list)
         for button in panel.children:
-            rows[button.row].append(button.label)
+            rows[button.row].append(str(button.emoji))
         assert dict(rows) == {
-            0: ["前一首", "暫停", "下一首", "退出通話"],
-            1: ["播放清單", "正在播放", "加歌", "搜尋歌曲", "順序播放"],
+            0: ["⏮️", "⏸️", "⏭️", "✖️"],
+            1: ["📋", "🎵", "\N{HEAVY PLUS SIGN}", "🔍", "➡️"],
         }
+        assert [b.label for b in panel.children if b.label] == [
+            "暫停",
+            "退出通話",
+            "順序播放",
+        ]
+        choices = bot.tree.get_command("ttslang").get_parameter("language").choices
+        assert [c.value for c in choices] == list(audio.TTS_VOICES)
+        assert all(" / " not in c.name for c in choices)
+        japanese = next(c for c in choices if c.value == "ja")
+        assert japanese.name == "Japanese"
+        assert japanese.name_localizations[discord.Locale.taiwan_chinese] == "日文"
 
 
 @pytest.mark.asyncio
@@ -615,7 +648,7 @@ async def test_play_and_add_button_respect_playlist_and_queue_limits(
     monkeypatch.setattr(cog, "_check_permission", Mock())
     monkeypatch.setattr(VoiceSession, "_play", lambda *_: asyncio.Event().wait())
     ctx = SimpleNamespace(
-        author=member, channel=channel, defer=AsyncMock(), send=AsyncMock()
+        author=member, channel=channel, guild=guild, defer=AsyncMock(), send=AsyncMock()
     )
     query = "https://www.youtube.com/playlist?list=PL123"
     try:
@@ -629,6 +662,7 @@ async def test_play_and_add_button_respect_playlist_and_queue_limits(
         panel = ControlView(cog, session)
         interaction = SimpleNamespace(
             user=member,
+            guild_id=guild.id,
             channel_id=channel.id,
             channel=channel,
             response=SimpleNamespace(send_modal=AsyncMock(), defer=AsyncMock()),

@@ -15,7 +15,7 @@ from chuni_penguin.services.chart_reviews import (
     _profile,
 )
 from chuni_penguin.ui.owner_view import bind_owner_view, edit_view_message
-from chuni_penguin.utils.chunithm_i18n import ui_text
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
 from .dismiss import CloseView, dismiss_message, ensure_close
 
@@ -30,31 +30,20 @@ def summary_embed(chart, summary, dimension="overall", ctx=None):
     selected = dimension
     embed = discord.Embed(
         title=ui_text(ctx, "{0} · 玩家評價", chart.song.title)[:256],
-        description=ui_text(
-            ctx, "{0} · 等級 {1}\n匿名統計", chart.difficulty, chart.level
-        ),
     )
     if not summary["available"]:
-        embed.add_field(
-            name=ui_text(ctx, "尚無評價"),
-            value=ui_text(ctx, "從下方「撰寫／管理評價」選單留下第一份評價。"),
-            inline=False,
-        )
+        embed.description = ui_text(ctx, "尚無評價")
     else:
-        embed.add_field(
-            name=ui_text(ctx, "整體看法"),
-            value=ui_text(
-                ctx,
-                "{0} 份評價 · 平均喜好 {1:.2f} / 5",
-                summary["count"],
-                summary["enjoyment"],
-            ),
-            inline=False,
+        embed.description = ui_text(
+            ctx,
+            "{0} 份評價 · 平均喜好 {1:.2f} / 5",
+            summary["count"],
+            summary["enjoyment"],
         )
         embed.add_field(
             name=ui_text(ctx, "體感難度"),
             value="\n".join(
-                f"{ui_text(ctx, DIFFICULTY_LABELS[int(key)])}：{count}"
+                f"{ui_text(ctx, DIFFICULTY_LABELS[int(key)])}  {count}"
                 for key, count in sorted(summary["difficulty"].items())
             ),
             inline=False,
@@ -86,9 +75,6 @@ def summary_embed(chart, summary, dimension="overall", ctx=None):
                     )[:1024],
                     inline=False,
                 )
-    embed.set_footer(
-        text=ui_text(ctx, "帳號與文字評論不公開 · 每人每張譜面一份，可修改或刪除")
-    )
     return embed
 
 
@@ -233,12 +219,7 @@ class ReviewPrivateView(discord.ui.View):
     def embed(self):
         embed = discord.Embed(
             title=ui_text(self.ctx, "我的匿名評價"),
-            description=ui_text(
-                self.ctx,
-                "**{0} [{1}]**\n評論與背景明細僅本人可見；公開僅顯示匿名統計。",
-                discord.utils.escape_markdown(self.chart.song.title),
-                self.chart.difficulty,
-            ),
+            description=f"**{discord.utils.escape_markdown(self.chart.song.title)} [{self.chart.difficulty}]**",
         )
         if self.own:
             embed.add_field(
@@ -255,7 +236,7 @@ class ReviewPrivateView(discord.ui.View):
                 inline=False,
             )
         details = [
-            f"{label} {ui_text(self.ctx, self.draft[key])}"
+            f"{ui_text(self.ctx, label)} {ui_text(self.ctx, self.draft[key])}"
             for label, key in (
                 ("Rating", "rating_bucket"),
                 ("主力", "primary_level"),
@@ -263,13 +244,12 @@ class ReviewPrivateView(discord.ui.View):
             )
             if self.draft[key] != "未提供"
         ]
-        embed.add_field(
-            name=ui_text(self.ctx, "本次玩家資料"),
-            value=" · ".join(details)
-            if details
-            else ui_text(self.ctx, "暫無可用玩家資料，仍可直接填寫評價。"),
-            inline=False,
-        )
+        if details:
+            embed.add_field(
+                name=ui_text(self.ctx, "本次玩家資料"),
+                value=" · ".join(details),
+                inline=False,
+            )
         return embed
 
     @discord.ui.button(label="補充／更新玩家背景")
@@ -449,8 +429,10 @@ class ChartReviewModal(discord.ui.Modal):
             min_length=1,
             max_length=1000,
             default=own.get("comment", ""),
-            placeholder=ui_text(
-                panel.ctx, "哪些地方讓你喜歡／卡關？請勿填真名或聯絡方式。"
+            placeholder=t(
+                get_chunithm_language(panel.ctx),
+                "What stood out?",
+                "印象最深的是哪一段？",
             ),
         )
         self.add_item(
@@ -511,10 +493,10 @@ class ChartReviewModal(discord.ui.Modal):
             interaction,
             embed=discord.Embed(
                 title=ui_text(self.panel.ctx, "已儲存匿名評價"),
-                description=ui_text(
-                    self.panel.ctx,
-                    "已保存第 {0} 版及本次玩家資料。\n重新整理玩家評價即可查看統計；帳號與文字評論不公開。",
-                    revision,
+                description=t(
+                    get_chunithm_language(self.panel.ctx),
+                    f"Revision {revision} · Comments stay private.",
+                    f"第 {revision} 版 · 評論僅本人可見。",
                 ),
             ),
             view=CloseView(self.panel.owner_id, ctx=self.panel.ctx),
@@ -549,9 +531,7 @@ class ReviewDeleteView(discord.ui.View):
             interaction,
             embed=discord.Embed(
                 title=ui_text(self.panel.ctx, "已刪除"),
-                description=ui_text(
-                    self.panel.ctx, "此張評價與修改紀錄已移除，統計會重新計算。"
-                ),
+                description=discord.utils.escape_markdown(self.panel.chart.song.title),
             ),
             view=CloseView(self.panel.owner_id, ctx=self.panel.ctx),
         )

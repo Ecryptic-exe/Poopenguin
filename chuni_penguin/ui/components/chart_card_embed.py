@@ -9,11 +9,11 @@ from chuni_penguin.calculation import (
     calculate_score_deduction_per_judgement,
 )
 from chuni_penguin.config import config
+from chuni_penguin.services import chart_locator
 from chuni_penguin.types import Difficulty
 from chuni_penguin.utils import (
     floor_to_ndp,
     get_jacket_url,
-    sdvxin_link,
     yt_search_link,
 )
 from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, ui_text
@@ -30,6 +30,7 @@ class ChartCardEmbed(discord.Embed):
         *,
         target_score: Optional[int] = None,
         border: bool = False,
+        show_chart_fields: bool = True,
         synthesis_alt_jacket: str | None = None,
         language: str | None = None,
     ) -> None:
@@ -48,22 +49,23 @@ class ChartCardEmbed(discord.Embed):
             )
         )
 
-        self.add_field(
-            name=ui_text(language, "Category"),
-            value=chart.song.genre,
-        )
+        if show_chart_fields:
+            self.add_field(
+                name=ui_text(language, "Category"),
+                value=chart.song.genre,
+            )
 
-        difficulty_display = chart.level
-        if chart.const is not None and difficulty != Difficulty.worlds_end:
-            difficulty_display += f" ({chart.const})"
+            difficulty_display = chart.level
+            if chart.const is not None and difficulty != Difficulty.worlds_end:
+                difficulty_display += f" ({chart.const})"
 
-        difficulty_link = yt_search_link(chart.song.title, chart.difficulty)
-        if chart.sdvxin_chart_view is not None:
-            difficulty_link = sdvxin_link(chart.sdvxin_chart_view)
+            difficulty_link = chart_locator.chart_viewer_url(chart) or yt_search_link(
+                chart.song.title, chart.difficulty
+            )
 
-        self.add_field(
-            name=str(difficulty), value=f"[{difficulty_display}]({difficulty_link})"
-        )
+            self.add_field(
+                name=str(difficulty), value=f"[{difficulty_display}]({difficulty_link})"
+            )
 
         if target_score is not None:
             field_value = f"{target_score:,}"

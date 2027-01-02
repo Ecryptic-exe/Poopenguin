@@ -80,19 +80,10 @@ def get_jacket_url(song: "Song") -> str | None:
     return None
 
 
-def sdvxin_link(view: "SdvxinChartView") -> str:
-    id = str(view.id)
-    difficulty = view.difficulty
+def sdvxin_link(view: "SdvxinChartView", *, mirror: bool = False) -> str | None:
+    from chuni_penguin.services.chart_locator import sdvxin_link as viewer_link
 
-    if "ULT" not in difficulty and "WE" not in difficulty:
-        if difficulty == "MAS":
-            difficulty = "MST"
-        elif difficulty == "BAS":
-            difficulty = "BSC"
-        return f"https://sdvx.in/chunithm/{id[:2]}/{id}{difficulty.lower()}.htm"
-
-    difficulty = difficulty.replace("WE", "end").lower()
-    return f"https://sdvx.in/chunithm/{difficulty[:3]}/{id}{difficulty}{view.end_index or ''}.htm"
+    return viewer_link(view, mirror=mirror)
 
 
 def bold(content: Any) -> str:

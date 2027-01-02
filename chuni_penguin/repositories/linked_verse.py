@@ -47,6 +47,9 @@ class LinkedVerseRepository:
                     joinedload(DBLinkedGate.song)
                     .joinedload(Song.charts)
                     .joinedload(Chart.sdvxin_chart_view),
+                    joinedload(DBLinkedGate.song)
+                    .joinedload(Song.charts)
+                    .joinedload(Chart.song),
                     joinedload(DBLinkedGate.song).contains_eager(Song.aliases),
                     contains_eager(DBLinkedGate.conditions),
                 )

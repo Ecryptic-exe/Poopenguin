@@ -1,13 +1,10 @@
 # ruff: noqa: RUF001
-"""Phase-one player entry points; reuse A's clients, renderers and privacy settings."""
-
-from copy import copy
-from typing import Literal
+"""Personal NET commands and the private account panel callbacks."""
 
 import discord
 from discord import app_commands
 from discord.ext import commands
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 
 from chuni_penguin.context import PenguinContext
 from chuni_penguin.database import (
@@ -15,135 +12,31 @@ from chuni_penguin.database import (
     PendingKamaitachiImport,
     PersonalBest,
     PlayerSource,
+    Song,
     UserConfig,
 )
 from chuni_penguin.logging import logged_prefix_command
-from chuni_penguin.services.native_scores import PartialScoreSync
+from chuni_penguin.services.native_scores import AccountChanged, PartialScoreSync
+from chuni_penguin.services.net_session import active_net_identity, clear_net_session
 from chuni_penguin.services.player_sources import PlayerSourceService, SourceError
-from chuni_penguin.ui import EmbedPaginationView
-from chuni_penguin.ui.account_state import partial_sync_notice
-from chuni_penguin.ui.autocomplete import song_title_choices
-from chuni_penguin.ui.components.score_card_embed import source_score_embed
-from chuni_penguin.ui.imported_b50 import imported_b50_pages
-from chuni_penguin.utils.chunithm_i18n import ui_text
+from chuni_penguin.services.song_id import explicit_song_id, local_song_id
+from chuni_penguin.ui.account_state import partial_sync_notice, sync_changed_notice
+from chuni_penguin.ui.entrypoints import (
+    chart_query_complete,
+    compare_entry,
+    reject_obsolete_source,
+    score_entry,
+)
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
 from .chunithm.best_plays import BestPlaysCog
 from .chunithm.recent_scores import RecentScoresCog
-
-Source = Literal["net", "kamaitachi", "chunirec:jp2", "chunirec:jp", "chunilib:export"]
-Difficulty = Literal["BAS", "ADV", "EXP", "MAS", "ULT"]
-
-
-class ChunirecLinkModal(discord.ui.Modal, title="綁定自己的 Chunirec 帳號"):
-    token = discord.ui.TextInput(
-        label="Chunirec Access Token", max_length=200, min_length=10
-    )
-
-    def __init__(self, cog, user_id, region, *, ctx=None):
-        super().__init__(title=ui_text(ctx, "綁定自己的 Chunirec 帳號"), timeout=180)
-        self.cog, self.user_id, self.region = cog, user_id, region
-        self.ctx = ctx
-        if ctx is not None:
-            ctx._panel_private = True
-
-    def clear_submission(self, interaction):
-        self.token._value = ""
-
-        def clear(node):
-            if isinstance(node, dict):
-                if node.get("type") == 4 and "value" in node:
-                    node["value"] = ""
-                for value in node.values():
-                    clear(value)
-            elif isinstance(node, list):
-                for value in node:
-                    clear(value)
-
-        clear(getattr(interaction, "data", None))
-        self.stop()
-
-    def bind_submitted_response(self, interaction):
-        # The button that opened the modal can belong to a public message.
-        # Edit with the submission's private webhook. Keep its raw payload out of views.
-        if self.ctx is not None:
-            submitted = copy(interaction)
-            submitted.data = {}
-            self.ctx.interaction = submitted
-
-    async def on_submit(self, interaction):
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message(
-                ui_text(interaction, "此表單只供本人使用。"), ephemeral=True
-            )
-            return
-        from chuni_penguin.ui.panel import defer_panel, panel_message
-
-        anchor = panel_message(self.ctx, interaction) if self.ctx is not None else None
-        if self.ctx is not None:
-            self.ctx.response = anchor
-            await defer_panel(self.ctx, interaction)
-        else:
-            await interaction.response.defer(ephemeral=True, thinking=True)
-        try:
-            if self.ctx is not None:
-                from chuni_penguin.ui.panel import check_route
-
-                await check_route(self.ctx, "account")
-            result = await self.cog.sources.sync_chunirec(
-                self.user_id, token=self.token.value.strip(), region=self.region
-            )
-        except (SourceError, commands.CommandError) as exc:
-            content = ui_text(self.ctx or interaction, str(exc))
-        else:
-            content = self.cog.sync_result(
-                result, f"chunirec:{self.region}", self.ctx or interaction
-            )
-        finally:
-            self.clear_submission(interaction)
-            self.bind_submitted_response(interaction)
-        if self.ctx is None:
-            await interaction.followup.send(content, ephemeral=True)
-            return
-        from chuni_penguin.ui.panel import PanelRoute, session_for, show_account
-
-        session = session_for(self.ctx)
-        before = session.route
-        session.route = PanelRoute(
-            "account", before.query, f"chunirec:{self.region}", before.difficulty
-        )
-        # View callbacks retain the safe parent context. Submitted credential
-        # fields are cleared before the response can be retained by a new view.
-        await show_account(self.ctx, notice=content)
-        from chuni_penguin.ui.panel import refresh_account_parent
-
-        await refresh_account_parent(self.ctx)
-
-    async def on_error(self, interaction, error):
-        # A Modal traceback can contain the submitted secret in locals.
-        message = ui_text(interaction, "綁定失敗，請檢查本機資料庫與設定後重試。")
-        self.clear_submission(interaction)
-        self.bind_submitted_response(interaction)
-        if self.ctx is not None:
-            from chuni_penguin.ui.panel import (
-                defer_panel,
-                panel_message,
-                show_account,
-            )
-
-            anchor = panel_message(self.ctx, interaction)
-            self.ctx.response = anchor
-            await defer_panel(self.ctx, interaction)
-            await show_account(self.ctx, notice=message)
-            return
-        if interaction.response.is_done():
-            await interaction.followup.send(message, ephemeral=True)
-        else:
-            await interaction.response.send_message(message, ephemeral=True)
+from .chunithm.score_queries import net_song_records
 
 
 class PlayersCog(commands.Cog, name="V2Players"):
     account = app_commands.Group(
-        name="account", description="私人帳號綁定、同步狀態及刪除"
+        name="account", description="管理自己的 CHUNITHM-NET 帳號"
     )
 
     def __init__(self, bot):
@@ -158,108 +51,23 @@ class PlayersCog(commands.Cog, name="V2Players"):
     async def cog_load(self):
         await self.best.cog_load()
 
-    async def send_result(self, interaction, content, *, ephemeral=True):
-        from chuni_penguin.ui.panel import (
-            PanelRoute,
-            PanelView,
-            session_for,
-            show_account,
-        )
+    async def send_result(self, interaction, content):
+        from chuni_penguin.ui.panel import show_account
 
-        ctx = await PenguinContext.from_interaction(interaction)
-        session = session_for(ctx)
-        root = getattr(
-            getattr(interaction, "command", None), "qualified_name", "home"
-        ).split()[0]
-        section = "account" if root in ("account", "privacy") else root
-        if root in ("account", "privacy", "sync"):
-            await show_account(ctx, notice=content)
+        if getattr(interaction, "command", None) is None:
+            await interaction.followup.send(
+                embed=discord.Embed(title="CHUNITHM-NET", description=content),
+                ephemeral=True,
+            )
             return
-        route = session.route
-        session.route = PanelRoute(section, route.query, route.source, route.difficulty)
-        view = PanelView(ctx)
-        embed = discord.Embed(
-            title={
-                "account": ui_text(interaction, "帳號與隱私"),
-                "sync": ui_text(interaction, "同步資料"),
-                "score": ui_text(interaction, "我的成績"),
-                "compare": ui_text(interaction, "成績比較"),
-                "b50": "Best 50",
-                "recent": ui_text(interaction, "最近遊玩"),
-            }.get(section, "CHUNITHM Penguin"),
-            description=content[:4096],
-            color=0x57B9CF,
-        )
-        if root in ("score", "compare", "b50", "recent"):
-            view.message = await ctx.respond_or_edit(
-                embed=embed, view=view, ephemeral=ephemeral
-            )
-        else:
-            view.message = await interaction.followup.send(
-                embed=embed, view=view, ephemeral=ephemeral, wait=True
-            )
+        ctx = await PenguinContext.from_interaction(interaction)
+        ctx._panel_private = True
+        await show_account(ctx, notice=content)
 
-    @staticmethod
-    def sync_result(result, source, ctx=None):
-        return ui_text(
-            ctx,
-            "{0} 已匯入 {1} 筆；可信 ID 關聯 {2} 筆，未關聯 {3} 筆。未關聯資料可在主資料的「來源成績」查詢。此來源不提供最近遊玩歷史。",
-            source,
-            len(result["records"]),
-            result["mapped"],
-            result["unmapped"],
-        )
-
-    @account.command(name="link", description="透過私人表單綁定自己的 Chunirec Token")
-    async def link(
-        self, interaction: discord.Interaction, region: Literal["jp2", "jp"] = "jp2"
-    ):
-        modal = ChunirecLinkModal(self, interaction.user.id, region)
-        modal.title = ui_text(interaction, "綁定自己的 Chunirec 帳號")
-        await interaction.response.send_modal(modal)
-
-    @account.command(name="status", description="查看自己的各來源同步狀態")
+    @account.command(name="status", description="查看自己的 CHUNITHM-NET 同步狀態")
     async def status(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True)
-        async with self.bot.begin_db_read() as session:
-            rows = (
-                await session.scalars(
-                    select(PlayerSource).where(
-                        PlayerSource.discord_id == interaction.user.id
-                    )
-                )
-            ).all()
-            cookie = await session.get(Cookie, interaction.user.id)
-        lines = [
-            f"{r.source} · {r.status} · {r.synced_at or ui_text(interaction, '尚未同步')}"
-            for r in rows
-        ]
-        lines.append(
-            f"NET：{ui_text(interaction, '已綁定') if cookie and cookie.cookie else ui_text(interaction, '未綁定')}；Kamaitachi：{ui_text(interaction, '已綁定') if cookie and cookie.kamaitachi_token else ui_text(interaction, '未綁定')}"
-        )
-        lines.append(
-            ui_text(
-                interaction,
-                "Chunilib：僅支援自行匯出檔匯入；網站登入與受保護 API 尚未接入。",
-            )
-        )
-        await self.send_result(interaction, "\n".join(lines), ephemeral=True)
-
-    @account.command(
-        name="unlink", description="刪除此來源憑證、匯入快照與本機成績，不修改來源網站"
-    )
-    async def unlink(
-        self,
-        interaction: discord.Interaction,
-        source: Literal["chunirec:jp2", "chunirec:jp", "chunilib:export"],
-    ):
-        await interaction.response.defer(ephemeral=True)
-        await self.sources.unlink(interaction.user.id, source)
-        await self.send_result(
-            interaction,
-            ui_text(interaction, "已刪除自己的 {0} 綁定及本機資料。", source),
-            ephemeral=True,
-        )
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await self.send_result(interaction, None)
 
     @account.command(
         name="delete", description="刪除自己的所有帳號憑證、成績快取與偏好"
@@ -280,7 +88,6 @@ class PlayersCog(commands.Cog, name="V2Players"):
         await self.send_result(
             interaction,
             await self.delete_own_data(interaction.user.id, interaction),
-            ephemeral=True,
         )
 
     async def delete_own_data(self, user_id, ctx=None):
@@ -288,7 +95,9 @@ class PlayersCog(commands.Cog, name="V2Players"):
         if self.sources.locks[user_id].locked():
             return ui_text(ctx, "帳號目前正在查詢或同步，請結束操作後重試。")
         async with self.sources.locks[user_id]:
-            if self.bot.services.accounts.active_users.get(user_id, 0) or self.sources.native_sync_active(user_id):
+            if self.bot.services.accounts.active_users.get(
+                user_id, 0
+            ) or self.sources.native_sync_active(user_id):
                 return ui_text(ctx, "請先關閉正在使用帳號的成績分頁，再刪除帳號。")
 
             async def erase(session):
@@ -310,7 +119,13 @@ class PlayersCog(commands.Cog, name="V2Players"):
                         delete(model).where(model.discord_id == user_id)
                     )
 
-            await self.bot.database.writer.execute_fn(erase)
+            from chuni_penguin.services.net_scores import invalidate_net_database
+
+            try:
+                await self.bot.database.writer.execute_fn(erase)
+            finally:
+                invalidate_net_database(self.bot.database, user_id)
+                clear_net_session(self.bot.database, user_id)
         return ui_text(
             ctx,
             "已刪除自己的本機帳號、成績、偏好、譜面評價與評論者背景。備份檔請由管理者依保存政策清除。",
@@ -336,125 +151,99 @@ class PlayersCog(commands.Cog, name="V2Players"):
             )
             if share
             else ui_text(interaction, "已設為僅本人可查詢。"),
-            ephemeral=True,
         )
 
-    @app_commands.command(
-        name="sync",
-        description="從明確指定的來源讀取自己的成績，或匯入 Chunilib 匯出檔",
-    )
+    @app_commands.command(name="sync", description="同步自己的 CHUNITHM-NET 成績")
     @app_commands.checks.cooldown(2, 60, key=lambda i: i.user.id)
-    async def sync(
-        self,
-        interaction: discord.Interaction,
-        source: Source = "net",
-        export: discord.Attachment | None = None,
-    ):
+    async def sync(self, interaction: discord.Interaction):
+        if await reject_obsolete_source(interaction):
+            return
         await interaction.response.defer(ephemeral=True, thinking=True)
+        ctx = await PenguinContext.from_interaction(interaction)
+        ctx._panel_private = True
         try:
-            if source.startswith("chunirec:"):
-                result = await self.sources.sync_chunirec(
-                    interaction.user.id, region=source.split(":")[1]
-                )
-            elif source == "chunilib:export":
-                if export is None:
-                    raise SourceError(
-                        ui_text(
-                            interaction,
-                            "Chunilib 尚無可驗證的 Bot 玩家登入 API。請提供自己的 player-data JSON 匯出檔；此操作是本機匯入。",
-                        )
-                    )
-                if export.size > 5 * 1024 * 1024:
-                    raise SourceError(ui_text(interaction, "匯出檔不可超過 5 MiB。"))
-                result = await self.sources.import_chunilib(
-                    interaction.user.id, await export.read()
-                )
-            else:
-                ctx = await PenguinContext.from_interaction(interaction)
-                await self.send_result(
-                    interaction,
-                    await self.sync_native(ctx, source),
-                    ephemeral=True,
-                )
-                return
-            await self.send_result(
-                interaction,
-                self.sync_result(result, source, interaction),
-                ephemeral=True,
-            )
+            result = await self.sync_native(ctx, "net")
         except SourceError as exc:
-            await self.send_result(
-                interaction, ui_text(interaction, str(exc)), ephemeral=True
+            result = ui_text(interaction, str(exc))
+        await self.send_result(interaction, result)
+
+    @staticmethod
+    def _require_net(ctx, source):
+        if source != "net":
+            msg = t(
+                get_chunithm_language(ctx),
+                "This option has expired. Reopen /account to use CHUNITHM-NET.",
+                "這個選項已失效。請重新開啟 /account，使用 CHUNITHM-NET。",
             )
+            raise SourceError(msg)
 
     async def source_rows(self, ctx, source, target=None, *, song_id=None):
-        user_id = target.id if target else ctx.author.id
-        config = await self.bot.services.users.fetch_user_config(user_id)
-        if user_id != ctx.author.id and config.privacy_mode:
-            raise SourceError(ui_text(ctx, "該玩家尚未允許分享成績。"))
-        if source in ("net", "kamaitachi"):
-            async with self.bot.services.accounts.network(
-                ctx,
-                user_id,
-                kamaitachi=source == "kamaitachi",
-                chunithm_net=source == "net",
-            ) as client:
-                records = (
-                    await client.get_personal_bests_on_song(song_id)
-                    if song_id is not None
-                    else await client.get_all_personal_bests()
+        self._require_net(ctx, source)
+        user_id = target.id if target is not None else ctx.author.id
+        if user_id != ctx.author.id:
+            if song_id is None:
+                msg = t(
+                    get_chunithm_language(ctx),
+                    "Choose a song to compare scores.",
+                    "請先選擇要比較的歌曲。",
                 )
-            return [
-                {
-                    "song_id": r.song.id,
-                    "id": str(r.song.id),
-                    "title": r.song.title,
-                    "diff": r.chart.difficulty.short(),
-                    "score": r.score,
-                    "record": r,
-                }
-                for r in records
-            ]
-        payload, _ = await self.sources.records(user_id, source)
-        return payload["records"]
+                raise SourceError(msg)
+            config = await self.bot.services.users.fetch_user_config(user_id)
+            if config is None or config.privacy_mode is not False:
+                raise SourceError(ui_text(ctx, "該玩家尚未允許分享成績。"))
+        if song_id is not None:
+            async with self.bot.begin_db_read() as session:
+                song = await session.get(Song, song_id)
+            if song is None:
+                return []
+            records = await net_song_records(ctx, song, target)
+        else:
+            async with self.bot.services.accounts.network(
+                ctx, user_id, chunithm_net=True
+            ) as client:
+                records = await client.get_all_personal_bests()
+        return [
+            {
+                "song_id": r.song.id,
+                "id": str(r.song.id),
+                "title": r.song.title,
+                "diff": r.chart.difficulty.short(),
+                "score": r.score,
+                "record": r,
+            }
+            for r in records
+        ]
 
     async def sync_native(self, ctx, source):
-        """The same source-explicit native synchronization for commands and panels."""
-        if source not in ("net", "kamaitachi"):
-            raise SourceError(ui_text(ctx, "請選擇 NET 或 Kamaitachi。"))
+        self._require_net(ctx, source)
         network = self.bot.services.accounts.network(
-            ctx, kamaitachi=source == "kamaitachi", chunithm_net=source == "net"
+            ctx, kamaitachi=False, chunithm_net=True
         )
         try:
-            name, recent, bests = await self.sources.sync_native(
+            _, recent, bests = await self.sources.sync_native(
                 ctx.author.id, source, network
             )
+        except AccountChanged:
+            raise SourceError(sync_changed_notice(ctx)) from None
         except PartialScoreSync as error:
             raise SourceError(partial_sync_notice(ctx, error)) from None
-        return ui_text(
-            ctx,
-            "{0} 已讀取 {1} 筆個人最佳與 {2} 筆最近遊玩，並更新本機快取。",
-            name,
-            bests,
-            recent,
+        return t(
+            get_chunithm_language(ctx),
+            f"Personal bests {bests:,} · Recent plays {recent:,}",
+            f"個人最佳 {bests:,} 筆 · 最近遊玩 {recent:,} 筆",
         )
 
     async def matching_rows(self, ctx, query, source, difficulty=None, target=None):
-        if source in ("net", "kamaitachi"):
-            song, _, _ = await ctx.find_song(query)
-            rows = (
-                []
-                if song is None
-                else await self.source_rows(ctx, source, target, song_id=song.id)
-            )
+        self._require_net(ctx, source)
+        identifier = explicit_song_id(query)
+        if identifier is not None:
+            song_id = local_song_id(identifier)
         else:
-            # Name filtering within this user's source snapshot does not create an ID mapping.
-            rows = await self.source_rows(ctx, source, target)
-            rows = [
-                r
-                for r in rows
-                if query.casefold() in r["title"].casefold() or query == r["id"]
-            ]
+            song, _, _ = await ctx.find_song(query)
+            song_id = song.id if song is not None else None
+        if song_id is None:
+            return []
+        rows = await self.source_rows(ctx, source, target, song_id=song_id)
         return [r for r in rows if difficulty is None or r["diff"] == difficulty]
 
     @commands.command(name="scores", aliases=["score"])
@@ -463,192 +252,59 @@ class PlayersCog(commands.Cog, name="V2Players"):
         """Open the same song score panel as /score."""
         from chuni_penguin.ui.entrypoints import show_song_entry
 
+        if {"-k", "--kamaitachi"}.intersection(query.split()):
+            raise commands.BadArgument(
+                t(
+                    get_chunithm_language(ctx),
+                    "Use /score to view your NET scores.",
+                    "請改用 /score 查詢 NET 成績。",
+                )
+            )
         return await show_song_entry(ctx, query, section="score", tab="scores")
 
-    @app_commands.command(name="score", description="查詢自己的指定歌曲及難度成績")
-    async def score(
-        self,
-        interaction: discord.Interaction,
-        query: str,
-        difficulty: Difficulty | None = None,
-        source: Source = "net",
-    ):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        ctx = await PenguinContext.from_interaction(interaction)
-        if source in ("net", "kamaitachi"):
-            from chuni_penguin.ui.panel import PanelRoute, session_for, show_song
+    @app_commands.command(name="score", description="查詢自己的 CHUNITHM-NET 單曲成績")
+    @app_commands.autocomplete(query=chart_query_complete)
+    async def score(self, interaction: discord.Interaction, query: str | None = None):
+        await score_entry.callback(interaction, query)
 
-            session_for(ctx).route = PanelRoute(
-                "score", query, source, difficulty or "MAS"
-            )
-            await show_song(ctx, query, tab="scores")
-            return
-        try:
-            rows = await self.matching_rows(ctx, query, source, difficulty)
-            embeds = [source_score_embed(ctx, row, source) for row in rows]
-            if not embeds:
-                await self.send_result(
-                    interaction,
-                    ui_text(interaction, "此來源查無符合的成績。可切換來源或重新搜尋。"),
-                    ephemeral=True,
-                )
-                return
-            await EmbedPaginationView(ctx, embeds).start(ephemeral=True)
-        except SourceError as exc:
-            await self.send_result(
-                interaction, ui_text(interaction, str(exc)), ephemeral=True
-            )
-
-    @app_commands.command(
-        name="compare", description="比較自己與已允許分享的玩家成績及分數差距"
-    )
+    @app_commands.command(name="compare", description="與最近的成績訊息比較")
     async def compare(
-        self,
-        interaction: discord.Interaction,
-        user: discord.User,
-        query: str,
-        difficulty: Difficulty = "MAS",
-        source: Source = "net",
+        self, interaction: discord.Interaction, user: discord.User | None = None
     ):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        ctx = await PenguinContext.from_interaction(interaction)
-        try:
-            mine = await self.matching_rows(ctx, query, source, difficulty)
-            theirs = await self.matching_rows(ctx, query, source, difficulty, user)
-            by_id = {(r["id"], r["diff"]): r for r in theirs}
-            lines = [
-                ui_text(
-                    interaction,
-                    "{0} · {1}：{2:,} vs {3:,}（差 {4:+,}）",
-                    discord.utils.escape_markdown(r["title"]),
-                    r["diff"],
-                    r["score"],
-                    by_id[(r["id"], r["diff"])]["score"],
-                    r["score"] - by_id[(r["id"], r["diff"])]["score"],
-                )
-                for r in mine
-                if (r["id"], r["diff"]) in by_id
-            ]
-            deltas = [
-                r["score"] - by_id[(r["id"], r["diff"])]["score"]
-                for r in mine
-                if (r["id"], r["diff"]) in by_id
-            ]
-            summary = (
-                (
-                    ui_text(
-                        interaction,
-                        "共同譜面 {0} 張 · 領先 {1}／平手 {2}／落後 {3} · 平均分差 {4:+,.1f}\n\n",
-                        len(deltas),
-                        sum(d > 0 for d in deltas),
-                        sum(d == 0 for d in deltas),
-                        sum(d < 0 for d in deltas),
-                        sum(deltas) / len(deltas),
-                    )
-                )
-                if deltas
-                else ""
-            )
-            embeds = [
-                discord.Embed(
-                    title=ui_text(interaction, "成績比較"),
-                    description=summary + "\n".join(lines[i : i + 5]),
-                ).set_footer(text=source)
-                for i in range(0, len(lines), 5)
-            ]
-            if not embeds:
-                await self.send_result(
-                    interaction,
-                    ui_text(interaction, "雙方沒有可依來源 ID 對應的共同成績。"),
-                    ephemeral=True,
-                )
-            else:
-                await EmbedPaginationView(ctx, embeds).start(ephemeral=True)
-        except SourceError as exc:
-            await self.send_result(
-                interaction, ui_text(interaction, str(exc)), ephemeral=True
-            )
+        await compare_entry.callback(interaction, user)
 
-    @app_commands.command(
-        name="b50", description="查詢 Best 50；NET 沿用原 Best30＋New20 圖片"
-    )
-    async def b50(self, interaction: discord.Interaction, source: Source = "net"):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        ctx = await PenguinContext.from_interaction(interaction)
-        if source in ("net", "kamaitachi"):
-            if source == "net":
-                cookie = await self.bot.database.cookies.get_by_discord_id(
-                    interaction.user.id
-                )
-                if cookie is None or not cookie.cookie.startswith("#LWP-Cookies-2.0"):
-                    await self.send_result(
-                        interaction,
-                        ui_text(
-                            interaction,
-                            "NET 尚未登入，請先 /login；此操作不會改用其他來源。",
-                        ),
-                        ephemeral=True,
-                    )
-                    return
-            await self.best._best50_inner(
-                ctx, kamaitachi=source == "kamaitachi", chunithm_net=source == "net"
-            )
+    async def _open_records(self, interaction, render):
+        if await reject_obsolete_source(interaction):
             return
-        try:
-            payload, row = await self.sources.records(interaction.user.id, source)
-            embeds = imported_b50_pages(interaction, payload, source, row.synced_at)
-            if not embeds:
-                await self.send_result(interaction, ui_text(
-                    interaction,
-                    "此匯入來源尚無可信譜面定數關聯，無法計算 Best50；請使用 /score 查看原始成績。",
-                ), ephemeral=True)
-                return
-            await EmbedPaginationView(ctx, embeds).start(ephemeral=True)
-        except SourceError as exc:
-            await self.send_result(
-                interaction, ui_text(interaction, str(exc)), ephemeral=True
-            )
-
-    @app_commands.command(
-        name="recent", description="查看真正的最近遊玩歷史（NET／Kamaitachi）"
-    )
-    async def recent(self, interaction: discord.Interaction, source: Source = "net"):
         await interaction.response.defer(ephemeral=True, thinking=True)
-        if source not in ("net", "kamaitachi"):
-            await self.send_result(
-                interaction,
-                ui_text(
-                    interaction,
-                    "此來源目前未提供可驗證的遊玩歷史；Best 更新時間與 Rating 的 RECENT 枠不能當作最近遊玩紀錄。",
+        cookie = await self.bot.database.cookies.get_by_discord_id(interaction.user.id)
+        if (
+            cookie is None
+            or active_net_identity(
+                self.bot.database, interaction.user.id, cookie.cookie
+            )
+            is None
+        ):
+            await interaction.followup.send(
+                content=t(
+                    get_chunithm_language(interaction),
+                    "Use /login first.",
+                    "請先 /login。",
                 ),
                 ephemeral=True,
             )
             return
-        if source == "net":
-            cookie = await self.bot.database.cookies.get_by_discord_id(
-                interaction.user.id
-            )
-            if cookie is None or not cookie.cookie.startswith("#LWP-Cookies-2.0"):
-                await self.send_result(
-                    interaction,
-                    ui_text(
-                        interaction,
-                        "NET 尚未登入，請先 /login；此操作不會改用其他來源。",
-                    ),
-                    ephemeral=True,
-                )
-                return
         ctx = await PenguinContext.from_interaction(interaction)
-        await self.recent_native._recent_inner(
-            ctx, kamaitachi=source == "kamaitachi", chunithm_net=source == "net"
-        )
+        ctx._panel_private = ctx._standalone_ui = True
+        await render(ctx, chunithm_net=True)
 
-    @score.autocomplete("query")
-    @compare.autocomplete("query")
-    async def complete_query(self, interaction: discord.Interaction, current: str):
-        return song_title_choices(
-            self.bot.services.autocomplete, current, interaction.guild_id
-        )
+    @app_commands.command(name="b50", description="View your Best 50")
+    async def b50(self, interaction: discord.Interaction):
+        await self._open_records(interaction, self.best._best50_inner)
+
+    @app_commands.command(name="recent", description="View your recent plays")
+    async def recent(self, interaction: discord.Interaction):
+        await self._open_records(interaction, self.recent_native._recent_inner)
 
 
 async def setup(bot):

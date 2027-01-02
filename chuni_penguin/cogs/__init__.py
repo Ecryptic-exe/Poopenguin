@@ -174,15 +174,13 @@ DEFAULT_EXTENSIONS = (
         _ROOT + "chunithm.rating_search",
         ("RatingSearch",),
         optional=True,
-        required_services=("providers", "rating_search"),
-        default_enabled=False,
+        required_services=("database", "catalog"),
     ),
     ExtensionSpec(
         _ROOT + "chunithm.rating_analysis",
         ("RatingAnalysis",),
         optional=True,
-        required_services=("providers", "rating_search", "rating_analysis"),
-        default_enabled=False,
+        required_services=("database", "catalog"),
     ),
     ExtensionSpec(
         _ROOT + "fun",
@@ -215,7 +213,7 @@ _PHASE1 = {
     "help", "database", "permissions", "botutils", "stats", "admin", "events",
     "autocompleters", "extensions", "chunithm.networks", "chunithm.auth",
     "chunithm.search", "chunithm.aliases", "chunithm.chart_media",
-    "chunithm.calculators",
+    "chunithm.calculators", "chunithm.rating_search", "chunithm.rating_analysis",
 }
 DEFAULT_EXTENSIONS = (
     *(replace(spec, default_enabled=spec.module.removeprefix(_ROOT) in _PHASE1)
@@ -225,13 +223,13 @@ DEFAULT_EXTENSIONS = (
     ExtensionSpec(_ROOT + "chunithm.dailyupdate", ("DailyUpdate",), required_services=("accounts",), selection_parents=(_ROOT + "chunithm.records",)),
     ExtensionSpec(
         _ROOT + "poopenguin.scripture_cog", ("ScriptureReply",),
-        optional=True, default_enabled=False,
+        optional=True,
     ),
     ExtensionSpec(_ROOT + "media_voice", ("MediaVoice",), required_services=("permissions", "errors")),
     *(ExtensionSpec(
         _ROOT + "poopenguin." + key + "_cog", (name,),
         required_services=("permissions",), optional=optional,
-        default_enabled=not optional,
+        default_enabled=not optional or key == "messages",
         aliases=("chuni_penguin.legacy_b." + key + "_cog",),
       ) for key, name, optional in (
         ("general", "general", False), ("gacha", "gacha", False),

@@ -16,6 +16,12 @@ class MessagesCog(commands.Cog, name="messages"):
     def __init__(self, bot):
         self.bot = bot
         self.keywords = KeywordManager()
+        settings = getattr(bot, "settings", None)
+        # A default chat listener must not activate saved channel ban rules.
+        self.autoban_enabled = settings is not None and any(
+            bot.extension_manager.resolve(key).module == __name__
+            for key in settings.cogs.enabled | settings.cogs.extra
+        )
         # channel_id -> list[{'content': str, 'author': int}], most recent last
         self.recent_messages = {}
 
@@ -31,6 +37,8 @@ class MessagesCog(commands.Cog, name="messages"):
         misconfigured - this is a safety net so a bad !autoban call can't
         lock the people who'd need to fix it out of their own server.
         """
+        if not self.autoban_enabled:
+            return False
         settings = load_settings()
         autoban = settings.get("autoban", {})
         channel_id = str(message.channel.id)
@@ -134,7 +142,7 @@ class MessagesCog(commands.Cog, name="messages"):
             await ai_cog.respond_to_mention(message, raw_prompt)
         else:
             await message.channel.send(ui_text(
-                ctx, "未找到名為 `{0}` 的命令。使用 `/menu` 開始使用。", command
+                ctx, "找不到 `{0}`。請用 `/help` 查看指令。", command
             ))
         return True
 

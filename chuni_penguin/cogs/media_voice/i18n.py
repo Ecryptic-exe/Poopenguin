@@ -1,5 +1,5 @@
 # ruff: noqa: RUF001
-"""Discord localizes the command picker. Voice replies use the guild language."""
+"""Discord localizes commands. Replies follow the interaction or guild language."""
 
 import discord
 from discord import app_commands
@@ -11,30 +11,18 @@ from chuni_penguin.utils.localization import t
 _MESSAGES = {
     "join_first": ("Join a server voice channel first.", "請先進入伺服器的語音頻道。"),
     "no_session": (
-        "Use `/join` or `/play` to start a voice session.",
-        "目前沒有可操作的語音播放。請用 `/join` 或 `/play` 加入。",
+        "Join voice with `/join` or `/play`.",
+        "請用 `/join` 或 `/play` 加入語音。",
     ),
     "same_channel": (
         "Join the bot's voice channel first.",
         "請先加入糞企鵝所在的語音頻道。",
     ),
-    "changed": (
-        "Your voice channel changed. Run the command again.",
-        "語音頻道已變更，請重新執行指令。",
-    ),
-    "ended": (
-        "The original call ended. Run the command again.",
-        "原本的通話已結束，請重新執行指令。",
-    ),
-    "other_channel": (
-        "The bot is in another voice channel. Join it to use these controls.",
-        "糞企鵝正在另一個語音頻道。請加入同一個頻道後再操作。",
-    ),
+    "changed": ("Voice channel changed.", "語音頻道已變更。"),
+    "ended": ("The call has ended.", "通話已結束。"),
+    "other_channel": ("Join the same voice channel.", "請先加入同一個語音頻道。"),
     "denied": ("You can't use this bot's commands.", "你目前無法使用糞企鵝的指令。"),
-    "disabled": (
-        "This voice command is disabled for this channel or your role.",
-        "這個語音指令在此頻道或對你的身分組停用。",
-    ),
+    "disabled": ("Voice controls are disabled here.", "此處未開放語音操作。"),
     "busy": (
         "The bot is already in another voice activity.",
         "糞企鵝正在進行另一個語音活動。",
@@ -43,43 +31,22 @@ _MESSAGES = {
         "Add the bot to this server first.",
         "糞企鵝必須先加入這個伺服器。",
     ),
-    "ffmpeg": (
-        "Voice playback requires FFmpeg on the bot's PATH.",
-        "語音播放需要 FFmpeg。請讓機器人的執行環境能從 PATH 找到 ffmpeg。",
-    ),
-    "encryption_timeout": (
-        "Discord voice encryption timed out. Try `/join` again.",
-        "Discord 語音加密連線逾時，請重新執行 `/join`。",
-    ),
+    "ffmpeg": ("Voice playback unavailable.", "語音播放暫時無法使用。"),
+    "encryption_timeout": ("Voice connection timed out.", "語音連線逾時。"),
     "join_dns": (
-        "The bot couldn't resolve the Discord voice server. Check its DNS or VPN connection and try `/join` again.",
-        "機器人無法解析 Discord 語音伺服器的網址。請檢查機器人的 DNS 或 VPN 連線後再試一次 `/join`。",
+        "Discord voice couldn't resolve the server address.",
+        "無法解析語音伺服器位址。",
     ),
-    "join_timeout": (
-        "Joining Discord voice timed out. Check the bot's network and DNS, then try `/join` again.",
-        "加入 Discord 語音頻道逾時。請檢查機器人的網路和 DNS 後再試一次 `/join`。",
-    ),
-    "connect_failed": (
-        "Couldn't join. Check voice permissions, the channel limit, and the bot's voice dependencies.",
-        "無法加入語音頻道。請確認語音權限、頻道人數及機器人的語音依賴。",
-    ),
-    "joined": (
-        "Joined {channel}.\n{notice} Use `/tts` to toggle it.",
-        "已加入 {channel}。\n{notice} 使用 `/tts` 切換。",
-    ),
-    "notice": (
-        "TTS is on ({language}). Voice channel chat is sent to Microsoft Edge TTS for speech synthesis.",
-        "朗讀已開啟（{language}）。語音頻道的文字聊天會送到 Microsoft Edge TTS 合成。",
-    ),
-    "tts_on": ("TTS is on ({language}).", "朗讀已開啟（{language}）。"),
-    "tts_off": ("TTS is off.", "朗讀已關閉。"),
-    "tts_language_set": (
-        "New chat messages will use {language} for TTS.",
-        "接下來的訊息會使用「{language}」朗讀。",
-    ),
+    "join_timeout": ("Joining voice timed out.", "加入語音頻道逾時。"),
+    "connect_failed": ("Could not join voice.", "無法加入語音頻道。"),
+    "joined": ("Joined {channel} · {notice}", "已加入 {channel} · {notice}"),
+    "notice": ("Edge TTS on · {language}", "Edge 朗讀開啟 · {language}"),
+    "tts_on": ("TTS on · {language}", "朗讀開啟 · {language}"),
+    "tts_off": ("TTS off", "朗讀關閉"),
+    "tts_language_set": ("TTS · {language}", "朗讀 · {language}"),
     "tts_language_list": (
-        "Current TTS language is {language}.\nUse `!ttslang` followed by one of {options}.",
-        "目前朗讀語言為「{language}」。\n用 `!ttslang` 搭配 {options} 即可切換。",
+        "TTS · {language}\n{options}",
+        "朗讀 · {language}\n{options}",
     ),
     "tts_language_invalid": (
         "Choose a TTS language from {options}.",
@@ -99,8 +66,8 @@ _MESSAGES = {
     "started": ("Playing “{title}”.", "開始播放〈{title}〉。"),
     "starting": ("Loading “{title}”.", "正在載入〈{title}〉。"),
     "queued": (
-        "Added “{title}” to the queue. Pending: {count}.",
-        "已加入播放清單〈{title}〉，目前待播 {count} 首。",
+        "Queued “{title}” · {count} pending",
+        "已加入播放清單〈{title}〉· 待播 {count} 首",
     ),
     "playlist_added": (
         "Added {added} tracks from “{title}”. Pending: {pending}.",
@@ -118,7 +85,6 @@ _MESSAGES = {
         "The queue holds up to {limit} pending tracks. {count} tracks couldn't be added.",
         "待播上限為 {limit} 首，有 {count} 首因超過上限而無法加入。",
     ),
-    "pending": ("Up next ({count})", "待播歌曲（{count} 首）"),
     "reconnecting": ("Reconnecting to voice…", "語音正在重新連線…"),
     "bad_query": (
         "Enter a link or search term between 1 and 500 characters.",
@@ -132,14 +98,8 @@ _MESSAGES = {
         "Paste a YouTube video or playlist link.",
         "請貼上 YouTube 影片或播放清單連結。",
     ),
-    "lookup_failed": (
-        "Couldn't reach YouTube. Try again later or choose another public video.",
-        "暫時無法取得 YouTube 資料。請稍後重試，或換一個公開影片。",
-    ),
-    "playlist_lookup_failed": (
-        "Couldn't read that YouTube playlist. Check that it's public or unlisted, then try again.",
-        "無法讀取該 YouTube 播放清單。請確認清單為公開或不公開（知道連結即可觀看），再試一次。",
-    ),
+    "lookup_failed": ("YouTube unavailable.", "暫時無法取得 YouTube 資料。"),
+    "playlist_lookup_failed": ("Playlist unavailable.", "無法讀取播放清單。"),
     "playlist_empty": (
         "No playable entries found in this YouTube playlist.",
         "這份 YouTube 播放清單沒有可加入的歌曲。",
@@ -149,13 +109,10 @@ _MESSAGES = {
         "找不到可播放的 YouTube 音軌。",
     ),
     "no_results": ("No matching YouTube videos found.", "找不到符合的 YouTube 影片。"),
-    "choose": ("Choose a YouTube video to play.", "請選擇要播放的 YouTube 影片。"),
+    "choose": ("YouTube", "YouTube"),
     "select": ("Choose a video to play", "選擇要播放的影片"),
-    "owner_only": (
-        "Only the person who searched can choose a video.",
-        "請由發起搜尋的人選擇歌曲。",
-    ),
-    "selecting": ("Still processing the previous selection.", "正在處理上一次選擇。"),
+    "owner_only": ("Only the requester can choose.", "僅限搜尋者選歌。"),
+    "selecting": ("Adding…", "加入中…"),
     "queue_full": (
         "Can't add tracks. The queue already has {limit} pending tracks.",
         "待播歌曲已達 {limit} 首上限，無法再加入。",
@@ -175,24 +132,18 @@ _MESSAGES = {
     "playing": ("Playing", "播放中"),
     "loading": ("Loading", "載入中"),
     "paused": ("Paused", "已暫停"),
-    "empty": ("The queue is empty.", "目前沒有待播歌曲。"),
-    "error": ("Voice control failed. Please try again.", "語音操作失敗，請稍後再試。"),
-    "controls": ("Playback", "語音播放"),
+    "error": ("Voice control failed.", "語音操作失敗。"),
     "footer": (
-        "{count} queued · TTS {state} ({language}) · {mode}",
-        "待播 {count} 首 · 朗讀{state}（{language}） · {mode}",
+        "{count} queued · TTS {state} · {language}",
+        "待播 {count} 首 · 朗讀{state} · {language}",
     ),
     "on": ("on", "開啟"),
     "off": ("off", "關閉"),
-    "previous": ("Previous", "前一首"),
     "pause": ("Pause", "暫停"),
     "resume": ("Resume", "播放"),
-    "next": ("Next", "下一首"),
     "leave": ("Leave", "退出通話"),
     "queue": ("Queue", "播放清單"),
-    "now": ("Now playing", "正在播放"),
     "add": ("Add", "加歌"),
-    "search": ("Search", "搜尋歌曲"),
     "search_title": ("Search YouTube", "搜尋 YouTube"),
     "link": ("YouTube video or playlist link", "YouTube 影片或播放清單連結"),
     "keywords": ("Search terms", "搜尋關鍵字"),
@@ -267,6 +218,14 @@ _VOICES_CN = {
 }
 
 
+def voice_localizations(code: str) -> dict[discord.Locale, str]:
+    """Use the same labels when another translator owns the command tree."""
+    return {
+        discord.Locale.taiwan_chinese: text("chinese", f"voice_{code}"),
+        discord.Locale.chinese: _VOICES_CN[code],
+    }
+
+
 class VoiceTranslator(app_commands.Translator):
     """Translate only this extension's metadata, never input or track titles."""
 
@@ -279,11 +238,7 @@ class VoiceTranslator(app_commands.Translator):
             code = string.extras.get("media_voice_code")
             if code not in _VOICES_CN:
                 return None
-            return (
-                _VOICES_CN[code]
-                if locale is discord.Locale.chinese
-                else text("chinese", f"voice_{code}")
-            )
+            return voice_localizations(code)[locale]
         if location is Location.command_description and data.module == __package__:
             labels = _COMMANDS.get(data.name)
         elif (

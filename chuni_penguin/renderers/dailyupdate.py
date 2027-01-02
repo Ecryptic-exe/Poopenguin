@@ -76,35 +76,19 @@ def render_dailyupdate(
             x + width / 2, y + 2, fit(label, 20, width - 8), 20, text_color, anchor="mt"
         )
 
-    text(24, 13, t(language, "Updated Records", "成績更新"), 42)
-    text(974, 25, f"{page + 1}/{page_count}", 30, anchor="rt")
-    text(
-        24,
-        76,
-        f"{previous.captured_at:%Y-%m-%d %H:%M} -> {current.captured_at:%Y-%m-%d %H:%M} GMT+8",
-        25,
+    title = (
+        t(language, "Today's changes", "今日成績變化")
+        if live
+        else t(language, "Daily changes", "每日成績變化")
     )
+    text(24, 24, title, 44)
+    if page_count > 1:
+        text(974, 36, f"{page + 1}/{page_count}", 30, anchor="rt")
     text(
         24,
-        116,
-        t(
-            language,
-            "Cumulative changes since this window's fixed baseline"
-            if live
-            else "Saved baseline -> final observation in this window",
-            "相對此視窗固定基準的累積變化"
-            if live
-            else "此視窗的固定基準 -> 最後一份觀測快照",
-        ),
-        21,
-        MUTED,
-    )
-    text(
-        24,
-        151,
-        t(language, "Captured", "擷取時間")
-        + f": {previous.captured_at:%Y-%m-%d %H:%M:%S} -> {current.captured_at:%Y-%m-%d %H:%M:%S} GMT+8",
-        20,
+        105,
+        f"{previous.captured_at:%Y-%m-%d %H:%M:%S} → {current.captured_at:%Y-%m-%d %H:%M:%S} GMT+8",
+        28,
         MUTED,
     )
 

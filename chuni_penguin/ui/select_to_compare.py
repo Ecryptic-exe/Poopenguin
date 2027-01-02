@@ -5,6 +5,9 @@ from discord.ext.commands import Context
 from discord.interactions import Interaction
 from discord.ui import Select, select
 
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language
+from chuni_penguin.utils.localization import t
+
 from ._base import PenguinView
 
 
@@ -29,6 +32,9 @@ class SelectToCompareView(PenguinView):
 
         @select()
         async def select(self, interaction: Interaction, select: Select):
-            await interaction.response.edit_message(content="Please wait...", view=None)
+            await interaction.response.edit_message(
+                content=t(get_chunithm_language(interaction), "Loading…", "讀取中…"),
+                view=None,
+            )
             self.value = select.values[0]
             self.stop()

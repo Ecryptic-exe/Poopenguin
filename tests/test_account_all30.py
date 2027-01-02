@@ -118,11 +118,17 @@ async def test_all30_combines_new_and_old_charts_from_default_account(ctx, monke
 
     ctx.message.edit = capture
     with use_config(Config.from_mapping({"fun": {"language": "english"}})):
-        menu = records_menu(await show_account(ctx))
-        assert [option.label for option in menu.options[:2]] == ["Best 50", "All 30"]
-        assert "Japan" in menu.options[1].description
-        menu._values = ["all30"]
-        await menu.callback(interaction(ctx))
+        account = await show_account(ctx)
+        assert_rows(account)
+        best_buttons = [
+            item
+            for item in account.children
+            if getattr(item, "action", None) in ("b50", "all30")
+        ]
+        assert [button.label for button in best_buttons] == ["Best 50", "All 30"]
+        fields = ctx.message.payloads[-1]["embed"].fields
+        assert any(f.name == "All 30" and "Japan" in f.value for f in fields)
+        await best_buttons[1].callback(interaction(ctx))
         result = ctx.message.payloads[-1]
         assert result["embed"].title == "All 30"
         assert "Mate+" in result["embed"].description
@@ -143,6 +149,7 @@ async def test_all30_combines_new_and_old_charts_from_default_account(ctx, monke
             "b50",
             "recent",
             "source_scores",
+            "daily",
         ]
         actions = [b.action for b in view.children if hasattr(b, "action")]
         assert actions.count("refresh") == 1
@@ -156,17 +163,30 @@ async def test_all30_requires_net_and_never_uses_an_imported_source(ctx, monkeyp
     best = ctx.bot.get_cog("V2Players").best
     request = AsyncMock()
     monkeypatch.setattr(best, "_catalog_b30", request)
-    await show_account(ctx)
+    account = await show_account(ctx)
+    actions = {getattr(item, "action", None) for item in account.children}
+    assert "login" in actions and {"b50", "all30"}.isdisjoint(actions)
     await navigate(ctx, interaction(ctx), "all30")
     assert session_for(ctx).route.section == "account"
     assert "NET 尚未登入" in ctx.message.payloads[-1]["embed"].description
+    # Even an active NET login must not make a retired source card usable.
+    await ctx.bot.database.writer.merge(
+        Cookie(discord_id=ctx.author.id, cookie="#LWP-Cookies-2.0 fixture")
+    )
     for source in ("chunirec:jp2", "chunirec:jp", "chunilib:export", "kamaitachi"):
         session_for(ctx).route = PanelRoute("account", source=source)
-        menu = records_menu(await show_account(ctx))
-        options = {option.value for option in menu.options}
+        # A fresh /account discards retired sources. Exercise a stale card first.
+        options = {option.value for option in PanelMenu(ctx).options}
         assert "all30" not in options and "b50" in options
-        await navigate(ctx, interaction(ctx), "all30")
+        stale = interaction(ctx)
+        await navigate(ctx, stale, "all30")
+        assert stale.response.send_message.await_args.kwargs["ephemeral"]
         assert session_for(ctx).route.source == source
+        account = await show_account(ctx)
+        assert session_for(ctx).route.source == "net"
+        assert {"b50", "all30"} <= {
+            getattr(item, "action", None) for item in account.children
+        }
     request.assert_not_awaited()
 
 
@@ -205,6 +225,8 @@ async def test_all30_respects_privacy_and_keeps_best50_separate(ctx, monkeypatch
     again.original_response.return_value = private
     await navigate(child, again, "refresh")
     assert request.await_count == 2
+    assert all(call.kwargs == {"all30": True} for call in request.await_args_list)
+    assert all(call.args[0]._panel_private for call in request.await_args_list)
     old.assert_not_awaited()
     await navigate(child, interaction(ctx), "b50")
     old.assert_awaited_once()

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';img-src data:;style-src 'unsafe-inline';script-src 'unsafe-inline';connect-src 'none';base-uri 'none';form-action 'none'">
+<title>糞企鵝 · 譜面分析</title>
+<style>
+:root{font:16px/1.5 Inter,"Segoe UI","Microsoft JhengHei",sans-serif;color:#192739;background:#f3f5fa}
+*{box-sizing:border-box}
+html{scrollbar-gutter:stable}
+body{margin:0}
+main{max-width:964px;margin:auto;padding:22px 26px 40px}
+header,.brand,.langs,.credit,nav{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between;border-bottom:1px solid #dce3ee;padding-bottom:18px}
+.brand{font-size:20px;font-weight:760;letter-spacing:-.6px}
+.brand svg{width:40px;height:40px}
+.brand small{font:600 12px/1.3 "Segoe UI",sans-serif;color:#606b81;letter-spacing:.07em}
+nav{gap:14px}
+nav a{font-size:14px;color:#455570;text-decoration:none}
+nav a:hover{text-decoration:underline}
+h1{font-size:33px;line-height:1.2;letter-spacing:-.8px;margin:12px 0}
+button,select{border:0;border-radius:8px;font-family:inherit;color:inherit;font-size:14px;cursor:pointer}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #8596ff;outline-offset:2px}
+.langs{padding:3px;background:#e3e8f3;gap:2px;border-radius:10px}
+.langs button{padding:7px 11px;background:none;font-weight:600}
+.langs button[aria-pressed=true]{background:white;box-shadow:0 1px 5px #17203921}
+.layout{display:grid;grid-template-columns:minmax(255px,348px) minmax(355px,460px);align-items:start;margin-top:28px;justify-content:space-between;gap:36px}
+.intro{margin:0 0 20px;color:#455570;max-width:45ch;font-size:15px}
+.kicker{color:#4858b9;font-size:12px;font-weight:740;letter-spacing:.08em;text-transform:uppercase}
+#examples{display:grid;gap:7px;margin:10px 0 16px}
+.choice{text-align:left;background:transparent;border:1px solid transparent;padding:11px 13px;display:flex;gap:11px;align-items:center;width:100%;font-weight:650}
+.choice small{font:13px/1.35 "Segoe UI","Microsoft JhengHei",sans-serif;display:block;color:#566580;margin-top:3px}
+.choice:hover{background:#eaeef8}.choice[aria-current=true]{background:white;border:1px solid #b5c0ef;box-shadow:0 2px 7px #2236670a}
+.choice i{width:47px;text-align:center;font:600 12px/1.7 "Segoe UI",sans-serif;background:#e2e8f5;border-radius:5px;color:#476087}
+.choice[aria-current=true] i{background:#555fc6;color:white}
+#pick{display:none}
+.foot{font-size:13px;color:#5b6880;line-height:1.65;border-top:1px solid #d9dfeb;padding-top:14px}
+.preview{border-radius:18px;box-shadow:0 10px 30px #18254420;background:#24262c;color:#f0f1f5;min-width:0;overflow:hidden}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#1d1f24;padding:14px 18px;font-size:13px;color:#cfdaee}
+code{font:600 14px/1.5 Consolas,monospace}
+.bar button{background:none;color:#bbc9fe;font-weight:560}
+#inside{padding:16px 16px 20px}
+.credit{gap:8px;font-size:15px;font-weight:700;margin-bottom:12px}
+.credit b{color:white;font:600 10px/1.6 "Segoe UI",sans-serif;background:#5865f2;padding:0 4px;border-radius:4px}
+.credit svg{width:27px;height:27px}
+.embed{background:#303238;border-radius:6px;border-left:4px solid #9364e4;padding:14px 14px 13px;overflow-wrap:anywhere;font-size:14px;line-height:1.47}
+h2{font-size:17px;line-height:1.3;margin:0;letter-spacing:.1px}
+.body,.field div,.footer{white-space:pre-wrap}
+.field{margin-top:12px;color:#d9dce4}
+.field strong{display:block;margin-bottom:3px;color:white}
+.field b{font-weight:650}
+.body{margin-top:7px;color:#e2e4e9}
+.footer{margin-top:10px;color:#c0c6d6;font-size:12px}
+.picture{padding:0;display:block;margin:13px 0 0;background:white;width:100%;cursor:zoom-in;overflow:hidden}
+.picture img{width:100%;height:auto;display:block}
+#rows{display:grid;gap:7px;margin-top:10px}
+.row{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;min-width:0}
+.row select{background:#191a1e;color:#f2f3f5;width:100%;min-width:0;padding:9px 11px;height:39px;white-space:nowrap;text-overflow:ellipsis}
+option:disabled{color:#777e8e}
+.row button{background:#474b55;color:#f9f9fb;font-weight:600;font-size:13.5px;min-height:36px;padding:7px 10px;flex:1 1 auto}
+.row button:not(:disabled):hover{background:#606573}
+.row .active{background:#5965e9}
+.row button:disabled{opacity:.55;cursor:default}
+dialog{border:0;padding:0;border-radius:10px;max-width:97vw;max-height:92vh;background:#fff;cursor:zoom-out}
+dialog img{max-width:100%;max-height:90vh;display:block}
+dialog::backdrop{background:#172131dd}
+@media(max-width:772px){
+ main{max-width:482px;padding:14px 12px 30px}
+ header{padding:0 0 12px;gap:6px}
+ .layout{grid-template-columns:minmax(0,1fr);gap:14px;margin-top:17px}
+ .brand{font-size:17px;gap:8px}.brand small,.kicker,#examples{display:none}.brand svg{width:34px;height:34px}
+ .langs button{font-size:13px;padding:7px 9px}nav{gap:9px}nav a{font-size:13px}
+ h1{font-size:23px;margin:0 0 5px}
+ .intro{font-size:14px;margin-bottom:13px}
+ #pick{display:block;width:100%;background:#fff;border:1px solid #cad4e9;padding:10px;font-size:15px}
+ #inside{padding:13px}
+ .foot{padding:0 0 3px;border:0;line-height:1.4;margin-top:10px;font-size:12px}
+ .embed{padding:12px}
+ dialog img{width:820px;max-width:none;max-height:none}
+}
+@media(max-width:375px){.brand svg{display:none}nav a{font-size:12px}nav{gap:5px}.langs button{padding:6px}.row button{padding:7px 8px}#inside{padding:10px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="bird" viewBox="0 0 64 64">
+<rect width="64" height="64" rx="22" fill="#6572ea"/>
+<path d="M17 32C15 12 27 5 37 7C50 9 54 23 49 39Q44 54 32 55C21 55 13 47 17 32Z" fill="#162344"/>
+<path d="M18 34Q10 37 9 49Q19 46 24 38M47 33Q54 33 58 45Q49 44 43 37" fill="#162344"/>
+<path d="M20 35C13 17 25 15 32 25C45 14 51 25 46 36C55 51 20 55 20 35Z" fill="#fffbef"/>
+<circle cx="25" cy="28" r="2.2" fill="#172244"/><circle cx="41" cy="28" r="2.2" fill="#172244"/>
+<path d="M27 32Q33 29 39 32L33 37Z" fill="#fa9426"/></symbol></svg>
+<main>
+<header><div class="brand"><svg aria-hidden="true"><use href="#bird"/></svg>Poopenguin <small>2027.1</small></div>
+<nav><a id="gallery" href="index.html"></a><div class="langs"><button data-lang="zh">繁中</button><button data-lang="en">EN</button></div></nav></header>
+<div class="layout">
+<section><div class="kicker">CHUNITHM</div><h1 id="title"></h1><p class="intro" id="intro"></p><select id="pick"></select><div id="examples"></div><div class="foot" id="foot"></div></section>
+<article class="preview"><div class="bar"><code id="cmd"></code><button id="reset"></button></div>
+<div id="inside"><div class="credit"><svg aria-hidden="true"><use href="#bird"/></svg>Poopenguin <b>APP</b></div>
+<div aria-live="polite" id="cards"></div><div id="rows"></div></div></article>
+</div></main>
+<dialog><img alt="Chart"></dialog>
+<script>
+const data=/* SAMPLES */;
+
+const $=q=>document.querySelector(q);
+let lang=new URLSearchParams(location.search).get('lang')==='en'?'en':'zh';
+let song, diff, mode, section, full, page;
+const t=(zh,en)=>lang==='zh'?zh:en;
+const hints={
+ 2888:['兩站都有實力分組','Rating groups on both sites'],
+ 2765:['對照兩站達成率','Compare achievement rates'],
+ 887:['只有 Lib 能推估','Estimates from Lib alone'],
+ 3:['歷史達成率','Archived achievement rates'],
+ 2966:['分組缺少人數','Missing group size'],
+ 2880:['定數有差異','Chart constants disagree'],
+ 50:['兩站都沒有樣本','Neither site has samples']
+};
+function el(tag,cls='',txt=''){
+ const v=document.createElement(tag);if(cls)v.className=cls;if(txt)v.textContent=txt;return v;
+}
+function rich(parent,value){
+ const chunks=(value||'').split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+ for(const s of chunks){
+  if(s.startsWith('**')&&s.endsWith('**'))parent.append(el('b','',s.slice(2,-2)));
+  else if(s.charCodeAt(0)===96)parent.append(el('code','',s.slice(1,-1)));
+  else parent.append(document.createTextNode(s.replace(/\\([\\*._()[\]#|~>])/g,'$1')));
+ }
+}
+function choose(n){
+ const s=data.songs.find(x=>x[0]===Number(n))||data.songs[0];
+ song=s[0];diff=s[2];mode='mixed';section=song===2765?'rates':'summary';full=0;page=0;
+ draw();
+}
+function key(){
+ const info=section==='song', sub=info?'summary':section;
+ return [lang,song,diff,info?'song':mode,sub,info||['estimates','groups'].includes(sub)?0:full,page].join('/');
+}
+function action(value){
+ if(['lib','rec','mixed'].includes(value)){mode=value;page=0}
+ else if(['BAS','ADV','EXP','MAS','ULT'].includes(value)){diff=value;page=0}
+ else if(value==='previous_page'||value==='next_page')page+=value==='next_page'?1:-1;
+ else if(value.startsWith('section:')){const x=value.slice(8);section=x===section?'summary':x;page=0}
+ else if(value==='tab:overview'){section='song';page=0}
+ else if(['tab:rating','tab:rating_model'].includes(value)){full=Number(value==='tab:rating_model');if(section==='song')section='summary';page=0}
+ else return;
+ draw();
+ if(innerWidth<772&&$('.preview').getBoundingClientRect().top<0)$('.preview').scrollIntoView({block:'start'});
+}
+const allowed=value=>['tab:overview','tab:rating','tab:rating_model','previous_page','next_page','lib','rec','mixed','BAS','ADV','EXP','MAS','ULT'].includes(value)||value.startsWith('section:');
+function control(item){
+ if(item.options.length){
+  const menu=el('select');menu.setAttribute('aria-label',item.text);
+  if(!item.options.some(o=>o[2])){const prompt=new Option(item.text,'',true,true);prompt.disabled=true;menu.add(prompt)}
+  for(const [value,label,active] of item.options){
+   const opt=new Option(label,value,active,active);opt.disabled=!allowed(value);menu.add(opt);
+  }
+  menu.disabled=item.disabled;
+  menu.addEventListener('change',()=>action(menu.value));return menu;
+ }
+ const btn=el('button',item.style===1?'active':'',item.text);
+ const value=item.id.replace(/^song_details:/,'');
+ btn.disabled=item.disabled||!allowed(value);
+ btn.addEventListener('click',()=>action(value));return btn;
+}
+function renderEmbed(item,idx){
+ const card=el('section','embed');
+ card.style.borderLeftColor='#'+(item.color||0x9460da).toString(16).padStart(6,'0');
+ if(item.author)card.append(el('div','credit',item.author.name));
+ if(item.title)card.append(el('h2','',item.title));
+ if(item.description){const d=el('div','body');rich(d,item.description);card.append(d)}
+ for(const f of item.fields||[]){
+  const box=el('div','field'),name=el('strong'),val=el('div');
+  rich(name,f.name);rich(val,f.value);box.append(name,val);card.append(box);
+ }
+ if(idx!=null&&item.image){
+  const zoom=el('button','picture'),img=el('img');
+  img.src='data:image/png;base64,'+data.images[idx];img.alt=item.title;
+  zoom.setAttribute('aria-label',t('放大圖表','Enlarge chart'));
+  zoom.onclick=()=>{$('dialog img').src=img.src;$('dialog').showModal()};zoom.append(img);card.append(zoom)
+ }
+ if(item.footer)card.append(el('div','footer',item.footer.text));return card;
+}
+function draw(){
+ let frame=data.frames[key()];
+ if(!frame){page=0;frame=data.frames[key()]}
+ if(!frame){full=0;frame=data.frames[key()]}
+ if(!frame){section='summary';frame=data.frames[key()]}
+ if(!frame)return;
+ document.documentElement.lang=lang==='en'?'en':'zh-Hant';
+ $('#gallery').textContent=t('所有功能','Gallery');
+ $('#gallery').href='index.html?lang='+lang;
+ document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lang===lang)));
+ $('#title').textContent=t('譜面分析','Chart analysis');
+ $('#intro').textContent=t('選一首歌，再切換來源與難度。點圖可放大。','Choose a song, then switch source or difficulty. Tap a chart to enlarge it.');
+ $('#foot').textContent=t('離線預覽 · 使用本版卡片與公開快照。只開放分析操作，不連線或登入。','Offline preview with the current cards and public snapshots. Only analysis controls are enabled.');
+ $('#reset').textContent=t('重設','Reset');
+ $('#cmd').textContent=(section==='song'?'/song':'/rating_chart')+'  id:'+song;
+ $('#examples').replaceChildren();$('#pick').replaceChildren();
+ $('#pick').setAttribute('aria-label',t('選擇歌曲','Choose song'));
+ for(const [id,title,initial] of data.songs){
+  const btn=el('button','choice');btn.setAttribute('aria-current',String(id===song));btn.onclick=()=>choose(id);
+  const text=el('div','',title);
+  text.append(el('small','',initial+' · '+t(...hints[id])));
+  btn.append(el('i','','#'+id),text);$('#examples').append(btn);
+  $('#pick').add(new Option('#'+id+'  '+title+'  · '+initial,id,false,song===id))
+ }
+ $('#cards').replaceChildren(...frame.embeds.map(e=>renderEmbed(e,frame.asset)));
+ $('#rows').replaceChildren(...frame.rows.map(row=>{const box=el('div','row');box.append(...row.map(control));return box}));
+}
+$('#reset').onclick=()=>choose(song);
+$('#pick').onchange=e=>choose(e.target.value);
+document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{lang=b.dataset.lang;draw()});
+$('dialog').onclick=()=>$('dialog').close();
+choose(location.hash.slice(1));
+</script>
+</body></html>

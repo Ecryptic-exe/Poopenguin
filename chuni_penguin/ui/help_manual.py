@@ -1,19 +1,42 @@
-"""Paginated command manual styled after the original Poopenguin help UI."""
+"""A grouped command index and on-demand command descriptions."""
 
 from collections.abc import Iterable
 
 import discord
 from discord.ext import commands
 
-from chuni_penguin.cogs.poopenguin.config import load_settings
-from chuni_penguin.cogs.poopenguin.i18n import get_guild_language, t
 from chuni_penguin.context import PenguinContext
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language
+from chuni_penguin.utils.localization import t
 
 from ._base import PenguinView
-from .dismiss import dismiss_message
 
 _COMMAND_DESCRIPTIONS_ZH = {
-    "menu": "開啟主選單。",
+    "help": "查看指令與用法。",
+    "song": "查看歌曲、譜面和公開成績分佈，或私下查自己的 NET 成績。",
+    "song_search": "搜尋曲名、別名與可選難度。",
+    "rating_chart": "比較 Chunilib 和 Chunirec 的公開譜面統計與分組推估。",
+    "account": "登入 CHUNITHM-NET、查看最後成功同步時間或調整隱私設定。",
+    "b50": "查看自己的 NET Best 50。",
+    "tags": "依社群標籤找譜。",
+    "permissions": "管理指令權限。",
+    "permissions list": "查看指令權限規則。",
+    "permissions move": "調整規則順序。",
+    "permissions delete": "移除一項規則。",
+    "permissions reset": "重設指令權限。",
+    "permissions server": "設定伺服器的指定指令權限。",
+    "permissions serverall": "設定伺服器的全部指令權限。",
+    "permissions channel": "設定頻道的指定指令權限。",
+    "permissions channelall": "設定頻道的全部指令權限。",
+    "permissions role": "設定身分組的指定指令權限。",
+    "permissions roleall": "設定身分組的全部指令權限。",
+    "permissions member": "設定成員的指定指令權限。",
+    "permissions memberall": "設定成員的全部指令權限。",
+    "alias add": "新增歌曲別名。",
+    "alias remove": "移除歌曲別名。",
+    "alias list": "查看歌曲別名。",
+    "alias reload": "重新載入歌曲別名。",
+    "dailyupdate": "查看自己的 NET 成績每日變化。",
     "join": "加入你所在的語音頻道，並朗讀該頻道的文字聊天。",
     "play": "播放 YouTube 影片或播放清單，也可輸入歌名搜尋。",
     "add": "把 YouTube 影片或播放清單加入待播清單。",
@@ -83,16 +106,16 @@ _COMMAND_DESCRIPTIONS_ZH = {
     "gacha reload": "從資料檔重新載入抽卡名單（僅管理員）。",
     "chart": "搜尋歌曲並查看譜面資料。",
     "scores": "查看指定歌曲的玩家成績。",
-    "score": "查看玩家的 CHUNITHM 成績。",
+    "score": "私下查詢自己的 NET 單曲成績。",
     "compare": "比較玩家之間的 CHUNITHM 成績。",
     "find": "搜尋 CHUNITHM 歌曲及譜面。",
     "anmitsu": "計算 CHUNITHM 譜面的簡化打法。",
-    "rating": "計算或查看 CHUNITHM Rating。",
+    "rating": "反推達到目標單曲 Rating 所需的分數。",
     "border": "計算 CHUNITHM 譜面分數門檻。",
     "calculate": "計算 CHUNITHM 譜面相關數值。",
     "const": "查詢 CHUNITHM 譜面定數。",
-    "recent": "查看最近遊玩的 CHUNITHM 成績。",
-    "sync": "同步 CHUNITHM 成績。",
+    "recent": "查看自己在 NET 的最近遊玩紀錄。",
+    "sync": "手動同步自己的 NET 成績。",
     "statistics": "查看 CHUNITHM 遊玩統計。",
     "courses": "查看 CHUNITHM 課題曲資訊。",
     "jacket": "查看 CHUNITHM 歌曲封面。",
@@ -125,6 +148,46 @@ _COMMAND_DESCRIPTIONS_ZH = {
 }
 
 _PARAMETER_DESCRIPTIONS_ZH = {
+    "permissions source": "原規則位置。",
+    "permissions destination": "新規則位置。",
+    "permissions channel": "要設定的頻道。",
+    "position": "規則位置。",
+    "command_or_group": "指令或指令群組。",
+    "is_allowed": "允許使用該指令。",
+    "role": "身分組。",
+    "version": "收錄版本。",
+    "song_title_or_alias": "曲名或別名。",
+    "added_alias": "要新增的別名。",
+    "global_alias": "設為全域別名。",
+    "removed_alias": "要移除的別名。",
+    "note_density": "音符密度。",
+    "bpm": "歌曲 BPM。",
+    "mode": "試算模式。",
+    "difficulty_or_notecount": "難度或總物量。",
+    "character": "角色名稱。",
+    "url": "圖片網址。",
+    "search": "搜尋關鍵字。",
+    "copypasta type": "迷因類型。",
+    "template": "範本內容。",
+    "index": "編號。",
+    "set_id": "關鍵字組名稱。",
+    "keyword": "觸發詞。",
+    "response": "回覆內容。",
+    "rate": "觸發機率。",
+    "compare user": "要比較的玩家。",
+    "search query": "YouTube 搜尋關鍵字。",
+    "song_search query": "曲名、別名或片段。",
+    "song query": "曲名、別名或遊戲曲號，例如 id:2888。",
+    "rating_chart song": "曲名、別名或遊戲曲號，例如 id:2888。",
+    "rating_chart source": "分析來源預設兩站比較（mixed），也可單選 Chunilib（lib）或 Chunirec（rec）。",
+    "rating_chart difficulty": "譜面難度。預設 MASTER。",
+    "rating_chart detailed": "預設聚焦 SS 到 MAX。開啟後顯示完整圖。",
+    "tag": "社群標籤。",
+    "level": "等級、定數或範圍。",
+    "score": "分數。",
+    "chart_constant": "譜面定數。",
+    "rating": "單曲 Rating。",
+    "date": "日期 YYYY-MM-DD。",
     "question": "要詢問的問題。",
     "choices": "以空格分隔的選項；多字選項請使用引號。",
     "min_val": "最小值。",
@@ -152,143 +215,166 @@ _PARAMETER_DESCRIPTIONS_ZH = {
     "ttslang language": "填入 auto、zh-tw、zh-hk、en、ja 或 ko。省略時查看目前設定。",
 }
 
+_PARAMETER_DESCRIPTIONS_EN = {
+    "song query": "Song title, alias or game song ID such as id:2888",
+    "rating_chart song": "Song title, alias or game song ID such as id:2888",
+    "rating_chart difficulty": "Chart difficulty. Defaults to MASTER.",
+    "rating_chart source": (
+        "Compare both sources (mixed) by default or select only Chunilib (lib) or Chunirec (rec)."
+    ),
+    "rating_chart detailed": "Show the full chart. The default focuses on SS through MAX.",
+    "permissions source": "Current rule position",
+    "permissions destination": "New rule position",
+    "position": "Rule position",
+    "command_or_group": "Command or command group",
+    "is_allowed": "Allow this command",
+    "role": "Target role",
+    "channel": "Target channel",
+    "member": "Target member",
+    "difficulty": "Chart difficulty",
+    "version": "Release version",
+    "tag": "Community tag",
+    "removed_alias": "Alias to remove",
+    "search": "Search term",
+    "set_id": "Keyword set",
+    "keyword": "Trigger word",
+    "response": "Reply text",
+    "index": "Entry number",
+    "rate": "Trigger probability",
+    "query": "Song title or alias",
+    "user": "Player to compare",
+}
+
 _COMMAND_NOTES = {
-    "join": (
-        "Enter a voice channel before using this command. TTS starts with automatic language detection. Send a message in that voice channel's built-in text chat to hear it.",
-        "請先進入語音頻道。加入後預設啟用自動辨識朗讀。在該語音頻道的內建文字聊天傳訊息，就能聽到朗讀。",
+    "song": (
+        "Choose **Score distribution** for the same public analysis as `/rating_chart`. "
+        "Use `/score` for a private reply with your own NET score.",
+        "按 **成績分佈** 開啟與 `/rating_chart` 相同的公開分析。"
+        "用 `/score` 私下查自己的 NET 成績。",
+    ),
+    "rating_chart": (
+        "Try `id:2888` on MASTER. Each site shows its own date and player count. "
+        "Both can show rates and estimates when enough data is available.\n"
+        "For `id:3` on MASTER, choose Chunilib. If a site has no data, switch "
+        "**Analysis source**. On `id:2966` EXPERT, Chunirec has rates but lacks "
+        "a group count for estimates.\n"
+        "Your private `/score` results always come from NET.",
+        "用 `id:2888` 的 MASTER 比較兩站。各站分列日期和人數，資料足夠時都能看達成率與推估分。\n"
+        "`id:3` 的 MASTER 選 Chunilib。單站沒資料時，請切換 **分析來源**。"
+        "`id:2966` 的 EXPERT 在 Chunirec 可看達成率，但缺分組人數，無法推估。\n"
+        "`/score` 仍只私下查自己的 NET 成績。",
     ),
     "play": (
-        "Join a voice channel and paste a public or unlisted YouTube playlist link after `$PREFIXplay`. Links containing `list=` import that playlist. Imports read the first 200 entries, with room for up to 200 pending tracks. The bot warns you when tracks exceed either limit. Enter a song name to see a list of search results.",
-        "先進入語音頻道，再用 `$PREFIXplay <播放清單連結>` 貼上公開或知道連結即可觀看的 YouTube 清單。帶有 `list=` 的影片網址也會匯入清單。每次讀取前 200 筆，最多 200 首待播。超過上限的歌曲無法加入，企鵝會提示。輸入歌名則可從搜尋結果選歌。",
+        "Up to 200 tracks per playlist and 200 tracks in the queue.",
+        "每份播放清單最多取前 200 首，待播上限 200 首。",
     ),
     "add": (
-        "Paste a YouTube video or playlist link. You can also open `$PREFIXcontrol` and use the Add button. Imports read the first 200 entries and fill the remaining space in the 200-track pending queue.",
-        "貼上 YouTube 影片或播放清單連結，也可以在 `$PREFIXcontrol` 裡按「加歌」。每份清單最多讀取前 200 筆，並加入至待播上限 200 首。",
-    ),
-    "control": (
-        "Open the controls while in the bot's voice channel. Use Add to paste a video or playlist link. The playback mode button cycles through in order, repeat one, and shuffle.",
-        "和企鵝在同一個語音頻道時，可以開啟面板。「加歌」接受影片或播放清單連結。播放模式按鈕依序切換順序播放、單曲重複和隨機播放。",
+        "Add a video or playlist to the queue, up to 200 tracks.",
+        "加入影片或播放清單，待播上限 200 首。",
     ),
     "playmode": (
-        "Each call starts in order. Run the command again to cycle through repeat one, shuffle, and in order. In shuffle mode, Previous uses playback history and Next draws from the remaining queue.",
-        "每次通話從順序播放開始。再次執行會依序切換單曲重複、隨機播放和順序播放。隨機模式的上一首會回到播放歷史，下一首會從剩餘待播歌曲隨機抽取。",
+        "In order · Repeat one · Shuffle",
+        "順序播放 · 單曲重複 · 隨機播放",
     ),
     "tts": (
-        "Use `$PREFIXtts false` to turn off TTS or `$PREFIXtts true` to turn it on. The bot reads messages from its voice channel's built-in chat using Microsoft Edge TTS. Music can keep playing while it reads. Use `$PREFIXhelp ttslang` for language settings.",
-        "用 `$PREFIXtts false` 關閉朗讀，或用 `$PREFIXtts true` 開啟。企鵝會把目前語音頻道內建文字聊天的訊息交給 Microsoft Edge TTS 合成，朗讀時音樂會繼續播放。語言設定見 `$PREFIXhelp ttslang`。",
+        "Reads voice channel chat over music. `$PREFIXttslang` changes language.",
+        "朗讀語音頻道內的文字，音樂繼續播放。用 `$PREFIXttslang` 切換語言。",
     ),
     "ttslang": (
-        "Every new call starts with automatic detection. In auto mode, text is read in line order, using the language of each section. Han-only sections use Taiwanese Mandarin. Run `$PREFIXttslang` to check the current setting, `$PREFIXttslang ja` for Japanese, or `$PREFIXttslang auto` to switch back. Manual options include `zh-tw` (Taiwanese Mandarin), `zh-hk` (Cantonese), `en` (English), `ja` (Japanese), and `ko` (Korean). Settings apply to new messages in the current call.",
-        "每次新通話預設啟用自動辨識，依換行分段、按原順序朗讀。只有漢字的段落會用台灣華語。用 `$PREFIXttslang` 查看目前設定，`$PREFIXttslang ja` 切換成日文，或 `$PREFIXttslang auto` 切回自動。手動選項有 `zh-tw` 台灣華語、`zh-hk` 粵語、`en` 英文、`ja` 日文、`ko` 韓文。設定會套用在本次通話接下來的新訊息。",
-    ),
-    "vto": (
-        "React with 🖕 to vote yes. Voting stays open for three minutes. The bot needs the Moderate Members permission; configure the vote threshold with `$PREFIXsetvote`.",
-        "使用 🖕 表示贊成。投票會持續三分鐘。機械人需要「管理成員」權限；使用 `$PREFIXsetvote` 設定所需票數。",
-    ),
-    "setvote": (
-        "Requires administrator permission. Use a positive number for the vote threshold or `admin` to limit votes to administrators. The setting is saved persistently.",
-        "需要管理員權限。輸入正整數設定所需票數，或輸入 `admin` 限制只有管理員可投票。設定會持續儲存。",
-    ),
-    "lang": (
-        "Requires administrator permission. The language choice is saved per server and applies to localized command responses and help pages.",
-        "需要管理員權限。語言設定會按伺服器儲存，並套用至已支援翻譯的指令回覆及說明頁。",
-    ),
-    "ask": (
-        "The answer is selected using a random success probability. The question is included in the response.",
-        "回答會按隨機成功機率選出，回覆中會包含你提出的問題。",
+        "Each call starts with automatic detection. `$PREFIXttslang auto` restores it.\n"
+        "`zh-tw` Mandarin · `zh-hk` Cantonese · `en` English · `ja` Japanese · `ko` Korean",
+        "每次通話預設啟用自動辨識。用 `$PREFIXttslang auto` 還原。\n"
+        "`zh-tw` 台灣華語 · `zh-hk` 粵語 · `en` 英文 · `ja` 日文 · `ko` 韓文",
     ),
     "pick": (
-        'Separate choices with spaces. Put quotation marks around choices that contain spaces, for example `$PREFIXpick "New York" Tokyo`.',
-        '選項以空格分隔。含空格的選項請加上引號，例如 `$PREFIXpick "New York" Tokyo`。',
+        'Quote multiword options, e.g. `$PREFIXpick "New York" Tokyo`.',
+        '含空格的選項請用引號包住，例如 `$PREFIXpick "New York" Tokyo`。',
     ),
     "rng": (
-        "The defaults are 1, 100, and `int`. Choose `float` for decimal output. The minimum must not exceed the maximum.",
-        "預設值為 1、100 及 `int`。如需小數請選擇 `float`。最小值不可大於最大值。",
-    ),
-    "rcg": (
-        "Returns a hexadecimal color code and a color preview.",
-        "會顯示十六進位色碼及顏色預覽。",
-    ),
-    "keyword": (
-        "Keyword sets are shared across servers. Viewing is available to users; editing commands are restricted to the bot owner. Use the group command to see its current subcommands.",
-        "關鍵字組由所有伺服器共用。使用者可以查看；修改指令僅限機械人擁有者使用。使用群組指令可查看目前的子指令。",
+        "Defaults to integers from 1 to 100. Choose `float` for decimals.",
+        "預設 1 到 100 的整數，選 `float` 產生小數。",
     ),
     "copypasta": (
-        "Each type has its own template pool. Manage pools with the listed subcommands; templates use `{text}` as the insertion point.",
-        "每種類型都有獨立的範本池。使用下列子指令管理範本；範本以 `{text}` 作為文字插入位置。",
+        "Templates insert your text at `{text}`.",
+        "範本會將輸入的文字填入 `{text}`。",
     ),
-    "feed": (
-        "Currently supports Bluesky. Requires Manage Server permission. New posts are checked periodically; posts from before tracking began are not sent.",
-        "目前支援 Bluesky，並需要「管理伺服器」權限。機械人會定時檢查新貼文；開始追蹤前的貼文不會發送。",
-    ),
-    "gacha": (
-        "Pull results and personal targets are stored per user. Administrative setup commands may require bot-owner permissions.",
-        "抽卡結果及個人目標會按使用者儲存。管理設定指令可能需要機械人擁有者權限。",
-    ),
-    "chat": (
-        "Requires the local AI service to be configured and enabled. Mention the bot with a message to start a conversation; a bare mention opens the main menu.",
-        "需要先設定並啟用本機 AI 服務。提及機械人並附上文字即可開始對話；單獨提及機械人會開啟主選單。",
-    ),
-    "chart": (
-        "Song and chart availability depends on the configured CHUNITHM catalog and data sources.",
-        "可搜尋的歌曲及譜面取決於已設定的 CHUNITHM 曲庫和資料來源。",
-    ),
-    "scores": (
-        "Score visibility follows each player's privacy settings. The requested song must match the available chart data.",
-        "成績是否可見取決於玩家的私隱設定；歌曲亦須符合目前曲庫資料。",
+    "account": (
+        "After signing in, sync your scores or check Best 50, recent plays, "
+        "a single song or daily changes.",
+        "登入後可手動同步成績，或查看 B50、最近遊玩、單曲成績與每日變化。",
     ),
     "score": (
-        "Score visibility follows each player's privacy settings. Available sources depend on linked accounts and imported data.",
-        "成績是否可見取決於玩家的私隱設定；可用資料來源取決於已連結的帳號及匯入資料。",
+        "Sign in via `/account`. Results for the same song may be reused for up to 3 hours.",
+        "請先用 `/account` 登入。查同一首歌時，可能會沿用 3 小時內的結果。",
     ),
-    "compare": (
-        "Both players need matching score data for the selected song or charts. Private player data is not shown without permission.",
-        "兩位玩家都需要有可配對的歌曲或譜面成績。未經允許不會顯示私隱成績。",
+    "dailyupdate": (
+        "Days start at 04:00 UTC+8. For an earlier day use `YYYY-MM-DD`.",
+        "每日凌晨 4 點換日（UTC+8）。查歷史紀錄請填 `YYYY-MM-DD`。",
     ),
-    "login": (
-        "Authentication instructions and sensitive account steps are delivered privately. Never share passwords, tokens, or session cookies in a public channel.",
-        "登入說明及敏感帳號操作會以私人方式處理。請勿在公開頻道分享密碼、權杖或工作階段 Cookie。",
-    ),
-    "token": (
-        "Treat the token as a password. Its command is restricted to private use; do not share the result.",
-        "請把權杖視為密碼。此指令只限私人使用，請勿分享權杖內容。",
-    ),
+}
+
+_COMMAND_DESCRIPTIONS_EN = {
+    "alias": "Manage song aliases.",
+    "b50": "View your NET Best 50.",
+    "rating_chart": "Compare public chart statistics and group estimates from Chunilib and Chunirec.",
+    "tags": "Find charts by community tag.",
+    "song": "View song details and public chart statistics or check your own NET scores privately.",
+    "sync": "Manually sync your NET scores.",
+    "recent": "View your recent plays on NET.",
+    "score": "Check your NET scores for one song privately.",
+    "compare": "Compare scores from recent messages.",
+    "dailyupdate": "View daily changes in your NET scores.",
+    "login": "Link your CHUNITHM-NET account.",
+    "account": "Sign in to CHUNITHM-NET, check the last successful sync or change privacy settings.",
 }
 
 
 def get_manual_language(ctx: PenguinContext) -> str:
-    """Read the same per-guild language preference used by Poopenguin cogs."""
-    guild = getattr(ctx, "guild", None)
-    guild_id = getattr(guild, "id", None) or getattr(ctx, "guild_id", None)
-    if guild_id is None:
-        return "english"
-    try:
-        return get_guild_language(load_settings(), guild_id)
-    except (OSError, RuntimeError, ValueError, TypeError):
-        return "english"
+    return get_chunithm_language(ctx)
 
 
-def localize_command_description(name: str, description: str | None, language: str) -> str:
-    if language != "chinese":
-        return description or "Command details."
-    return _COMMAND_DESCRIPTIONS_ZH.get(
-        name,
-        _COMMAND_DESCRIPTIONS_ZH.get(name.split(" ", 1)[0], "此指令提供相關功能。"),
-    )
+def localize_command_description(
+    name: str, description: str | None, language: str
+) -> str:
+    if language == "chinese":
+        return _COMMAND_DESCRIPTIONS_ZH.get(
+            name, _COMMAND_DESCRIPTIONS_ZH.get(name.split(" ", 1)[0], "")
+        )
+    if name in _COMMAND_DESCRIPTIONS_EN:
+        return _COMMAND_DESCRIPTIONS_EN[name]
+    # Voice commands include both languages on a single docstring line.
+    if not description or description == "…":
+        return ""
+    return description.partition("\n")[0].partition(". ")[0].rstrip(".")
 
 
-def localize_parameter_description(name: str, description: str | None, language: str) -> str:
-    if language != "chinese":
-        return description or ""
-    return _PARAMETER_DESCRIPTIONS_ZH.get(name, "請填寫此參數。")
+def localize_parameter_description(
+    name: str, description: str | None, language: str, *, command: str = ""
+) -> str:
+    if (
+        language != "chinese"
+        and command in ("rating_chart", "song")
+        and (localized := _PARAMETER_DESCRIPTIONS_EN.get(f"{command} {name}"))
+    ):
+        return localized
+    if language == "chinese" or not description or description == "…":
+        table = (
+            _PARAMETER_DESCRIPTIONS_ZH
+            if language == "chinese"
+            else _PARAMETER_DESCRIPTIONS_EN
+        )
+        root = command.partition(" ")[0]
+        return table.get(f"{root} {name}", table.get(name, ""))
+    # Hybrid voice parameters share an English / Chinese description.
+    if command in ("play", "add", "search", "tts", "ttslang"):
+        description = description.partition(" / ")[0]
+    return description.partition(". ")[0].rstrip(".")
 
 
 def command_notes(name: str, language: str, prefix: str) -> str:
     notes = _COMMAND_NOTES.get(name)
     if notes is None:
-        notes = _COMMAND_NOTES.get(name.split(" ", 1)[0])
-    if notes is None:
-        return t(language, "No additional notes.", "沒有其他注意事項。")
+        return ""
     return t(language, notes[0], notes[1]).replace("$PREFIX", prefix)
 
 
@@ -333,85 +419,19 @@ def _add_field(embed: discord.Embed, name: str, value: str, limit: int = 1024):
         )
 
 
-class ManualCloseButton(discord.ui.Button):
-    def __init__(self, ctx: PenguinContext, language: str):
-        super().__init__(
-            label=t(language, "Close", "關閉"),
-            style=discord.ButtonStyle.danger,
-            row=0,
-        )
-        self.ctx = ctx
-
-    async def callback(self, interaction: discord.Interaction):
-        await dismiss_message(interaction, self.view, self.ctx.author.id, ctx=self.ctx)
-
-
-class ManualPageButton(discord.ui.Button):
-    def __init__(self, view: "HelpManualView", direction: int, language: str):
-        label = t(language, "Previous", "上一頁") if direction < 0 else t(
-            language, "Next", "下一頁"
-        )
-        super().__init__(label=label, style=discord.ButtonStyle.secondary, row=0)
-        self.manual_view = view
-        self.direction = direction
-
-    async def callback(self, interaction: discord.Interaction):
-        old_index = self.manual_view.page_index
-        self.manual_view.page_index = max(
-            0,
-            min(
-                len(self.manual_view.pages) - 1,
-                self.manual_view.page_index + self.direction,
-            ),
-        )
-        self.manual_view.update_buttons()
-        try:
-            kwargs = {
-                "embed": self.manual_view.pages[self.manual_view.page_index],
-                "view": self.manual_view,
-                "allowed_mentions": discord.AllowedMentions.none(),
-            }
-            if interaction.response.is_done():
-                await interaction.edit_original_response(**kwargs)
-            else:
-                await interaction.response.edit_message(**kwargs)
-            if interaction.message is not None:
-                self.manual_view.message = interaction.message
-        except Exception:
-            self.manual_view.page_index = old_index
-            self.manual_view.update_buttons()
-            raise
-
-
 class HelpManualView(PenguinView):
     _panel_own_navigation = True
 
-    def __init__(
-        self, ctx: PenguinContext, pages: list[discord.Embed], language: str
-    ):
+    def __init__(self, ctx: PenguinContext, index: discord.Embed):
         super().__init__(ctx, timeout=600)
-        self.pages = pages
-        self.page_index = 0
-        self.previous_button = ManualPageButton(self, -1, language)
-        self.next_button = ManualPageButton(self, 1, language)
-        self.add_item(self.previous_button)
-        self.add_item(self.next_button)
-        self.add_item(ManualCloseButton(ctx, language))
-        from .navigation import add_back_button
-
-        add_back_button(ctx, self)
-        self.update_buttons()
+        self.index = index
 
     async def _before_start(self, *, content: str | None = None):
         return {
             "content": content,
-            "embed": self.pages[self.page_index],
+            "embed": self.index,
             "allowed_mentions": discord.AllowedMentions.none(),
         }
-
-    def update_buttons(self):
-        self.previous_button.disabled = self.page_index == 0
-        self.next_button.disabled = self.page_index == len(self.pages) - 1
 
 
 def _clip(value: str, limit: int = 1024) -> str:
@@ -422,20 +442,24 @@ def _command_usage(
     ctx: PenguinContext, command: commands.Command, language: str
 ) -> str:
     prefix = manual_prefix(ctx)
-    arguments = command.signature.strip()
+    arguments = command.signature.strip() if command.name != "login" else ""
     prefix_usage = f"{prefix}{command.qualified_name}"
     if arguments:
         prefix_usage += f" {arguments}"
 
     usage = [f"`{prefix_usage}`"]
-    slash_usage = _slash_usage(command)
+    slash_usage = _slash_usage(ctx, command)
     if slash_usage is not None:
         usage.append(f"`{slash_usage}`")
     return t(language, " or ", " 或 ").join(usage)
 
 
-def _slash_usage(command: commands.Command) -> str | None:
-    app_command = getattr(command, "app_command", None)
+def _slash_usage(ctx: PenguinContext, command: commands.Command) -> str | None:
+    app_command = ctx.bot.tree.get_command(command.qualified_name.split()[0])
+    if command.parent is not None and isinstance(
+        app_command, discord.app_commands.Group
+    ):
+        app_command = app_command.get_command(command.name)
     if app_command is None:
         return None
     arguments = []
@@ -443,30 +467,42 @@ def _slash_usage(command: commands.Command) -> str | None:
         name = parameter.display_name
         arguments.append(f"<{name}>" if parameter.required else f"[{name}]")
     suffix = f" {' '.join(arguments)}" if arguments else ""
-    return f"/{command.qualified_name}{suffix}"
+    return f"/{app_command.qualified_name}{suffix}"
 
 
 def _parameter_lines(command: commands.Command, language: str) -> str:
     lines = []
     for parameter in command.clean_params.values():
-        detail = getattr(parameter, "description", None) or ""
+        if command.name == "login":
+            continue
+        detail = localize_parameter_description(
+            parameter.name,
+            getattr(parameter, "description", None),
+            language,
+            command=command.qualified_name,
+        )
         optional = parameter.default is not parameter.empty
-        required = t(language, "optional", "選填") if optional else t(
-            language, "required", "必填"
+        required = (
+            t(language, "optional", "選填")
+            if optional
+            else t(language, "required", "必填")
         )
         line = f"**{parameter.name}** ({required})"
-        if parameter.default is not parameter.empty:
+        if optional and parameter.default is not None and parameter.default != "":
             line += t(
                 language,
-                f" · default: `{parameter.default}`",
-                f" · 預設值：`{parameter.default}`",
+                f" · default `{parameter.default}`",
+                f" · 預設 `{parameter.default}`",
             )
         if language == "chinese":
-            detail = _PARAMETER_DESCRIPTIONS_ZH.get(
-                f"{command.qualified_name} {parameter.name}"
-            ) or localize_parameter_description(parameter.name, detail, language)
+            detail = (
+                _PARAMETER_DESCRIPTIONS_ZH.get(
+                    f"{command.qualified_name} {parameter.name}"
+                )
+                or detail
+            )
         if detail:
-            line += f" — {detail}"
+            line += f" · {detail}"
         lines.append(line)
     return "\n".join(lines)
 
@@ -482,20 +518,18 @@ def _group_lines(
         usage = f"{prefix}{child.qualified_name}"
         if child.signature:
             usage += f" {child.signature}"
-        if (slash_usage := _slash_usage(child)) is not None:
+        if (slash_usage := _slash_usage(ctx, child)) is not None:
             usage += t(language, f" or {slash_usage}", f" 或 {slash_usage}")
         detail = localize_command_description(
             child.qualified_name, child.help or child.short_doc, language
         )
-        lines.append(f"`{usage}`" + (f" — {detail}" if detail else ""))
+        lines.append(f"`{usage}`" + (f" · {detail}" if detail else ""))
     return "\n".join(lines)
 
 
 def build_command_page(
     ctx: PenguinContext,
     command: commands.Command,
-    page_number: int,
-    page_count: int,
     language: str,
     children: list[commands.Command] | None = None,
 ) -> discord.Embed:
@@ -509,60 +543,40 @@ def build_command_page(
         language,
     )
     embed = discord.Embed(
-        title=t(language, f"Command: {prefix_usage}", f"指令：{prefix_usage}"),
+        title=t(language, f"Command · {prefix_usage}", f"指令 · {prefix_usage}"),
         description=_clip(description, 4096),
         color=0x3498DB,
     )
     _add_field(
         embed,
-        t(language, "🔹 Usage", "🔹 使用方式"),
+        t(language, "Usage", "使用方式"),
         _command_usage(ctx, command, language),
     )
 
     if isinstance(command, commands.Group) and children:
         _add_field(
             embed,
-            t(language, "🔹 Subcommands", "🔹 子指令"),
+            t(language, "Subcommands", "子指令"),
             _group_lines(ctx, children, language),
         )
 
     parameters = _parameter_lines(command, language)
     if parameters:
-        _add_field(embed, t(language, "🔹 Arguments", "🔹 參數"), parameters)
-    else:
-        _add_field(
-            embed,
-            t(language, "🔹 Arguments", "🔹 參數"),
-            t(language, "No arguments required.", "無需參數。"),
-        )
-
+        _add_field(embed, t(language, "Arguments", "參數"), parameters)
     aliases = [alias for alias in command.aliases if alias != command.name]
     if aliases:
         _add_field(
             embed,
-            t(language, "🔹 Aliases", "🔹 別名"),
+            t(language, "Aliases", "別名"),
             ", ".join(f"`{alias}`" for alias in aliases),
         )
 
-    _add_field(
-        embed,
-        t(language, "🔹 Notes", "🔹 注意事項"),
-        command_notes(command.qualified_name, language, prefix),
-    )
-
-    embed.set_footer(
-        text=t(
-            language,
-            f"Page {page_number}/{page_count} | Use {prefix}help for the full user manual.",
-            f"第 {page_number}/{page_count} 頁 | 使用 {prefix}help 開啟完整使用手冊。",
-        )
-    )
+    if notes := command_notes(command.qualified_name, language, prefix):
+        _add_field(embed, t(language, "Details", "補充"), notes)
     return embed
 
 
-def _app_command_page(
-    ctx: PenguinContext, command, page_number: int, page_count: int, language: str
-) -> discord.Embed:
+def app_command_page(ctx: PenguinContext, command, language: str) -> discord.Embed:
     prefix = manual_prefix(ctx)
     name = getattr(command, "qualified_name", command.name)
     description = localize_command_description(
@@ -579,11 +593,10 @@ def _app_command_page(
     if usage_arguments:
         usage += f" {' '.join(usage_arguments)}"
     embed = discord.Embed(
-        title=t(language, f"Command: /{name}", f"指令：/{name}"),
+        title=usage,
         description=description,
         color=0x3498DB,
     )
-    _add_field(embed, t(language, "🔹 Usage", "🔹 使用方式"), f"`{usage}`")
     options = []
     for parameter in parameters:
         detail = f"**{parameter.display_name}**"
@@ -593,257 +606,102 @@ def _app_command_page(
             else t(language, " (optional)", "（選填）")
         )
         parameter_description = localize_parameter_description(
-            parameter.name, parameter.description, language
+            parameter.name, parameter.description, language, command=name
         )
         if parameter_description:
-            detail += f" — {parameter_description}"
+            detail += f" · {parameter_description}"
         options.append(detail)
     if options:
-        _add_field(embed, t(language, "🔹 Arguments", "🔹 參數"), "\n".join(options))
-    else:
-        _add_field(
-            embed,
-            t(language, "🔹 Arguments", "🔹 參數"),
-            t(language, "No arguments required.", "無需參數。"),
-        )
-
+        _add_field(embed, t(language, "Arguments", "參數"), "\n".join(options))
     children = getattr(command, "commands", ())
     if children:
         _add_field(
             embed,
-            t(language, "🔹 Subcommands", "🔹 子指令"),
+            t(language, "Subcommands", "子指令"),
             "\n".join(f"`/{child.qualified_name}`" for child in children),
         )
-    _add_field(
-        embed,
-        t(language, "🔹 Notes", "🔹 注意事項"),
-        command_notes(name, language, prefix),
-    )
-    embed.set_footer(
-        text=t(
-            language,
-            f"Page {page_number}/{page_count} | Use {prefix}help for the full user manual.",
-            f"第 {page_number}/{page_count} 頁 | 使用 {prefix}help 開啟完整使用手冊。",
-        )
-    )
+    if notes := command_notes(name, language, prefix):
+        _add_field(embed, t(language, "Details", "補充"), notes)
     return embed
 
 
-def _home_page(
-    ctx: PenguinContext,
-    commands_list: list[commands.Command],
-    page_count: int,
-    language: str,
+async def _command_index(
+    ctx: PenguinContext, commands_list: list[commands.Command] | None
 ) -> discord.Embed:
-    prefix = manual_prefix(ctx)
-    names = {command.name for command in commands_list}
     bot = ctx.bot
-    features = []
-
-    if "play" in names and "control" in names:
-        features.append(
-            t(
-                language,
-                f"**YouTube playback** · Join voice, then use `{prefix}play <YouTube link>` or the Add button in `{prefix}control`. For playlist limits, see `{prefix}help play`.",
-                f"**YouTube 播放** · 進入語音頻道後，用 `{prefix}play <YouTube 連結>` 或 `{prefix}control` 的「加歌」按鈕。清單上限見 `{prefix}help play`。",
-            )
-        )
-    if "join" in names and "ttslang" in names:
-        features.append(
-            t(
-                language,
-                f"**Multilingual TTS** · Use `{prefix}join`, then type in that voice channel's chat. Language detection is automatic. See `{prefix}help ttslang` for manual options.",
-                f"**多語朗讀** · 用 `{prefix}join` 加入後，在該語音頻道的文字聊天打字即可自動辨識語言並朗讀。手動選項見 `{prefix}help ttslang`。",
-            )
-        )
-
-    if bot.get_cog("keywords") is not None or "keyword" in names:
-        features.append(
-            t(
-                language,
-                f"**Keyword Responses:** Configure phrase-triggered replies with `{prefix}keyword`.",
-                f"**關鍵字回覆：** 使用 `{prefix}keyword` 設定關鍵字自動回覆。",
-            )
-        )
-    if bot.get_cog("messages") is not None:
-        features.append(
-            t(
-                language,
-                "**Repeat Detection:** Echoes a message repeated by three different users.",
-                "**重複訊息偵測：** 當三位不同使用者重複傳送相同訊息時，機械人會回應該訊息。",
-            )
-        )
-    if "vto" in names:
-        features.append(
-            t(
-                language,
-                f"**Timeout Voting:** Use `{prefix}vto` to vote on timing out a member.",
-                f"**限時停權投票：** 使用 `{prefix}vto` 投票暫時停權成員。",
-            )
-        )
-
-    random_commands = [
-        ("ask", "Random Response", "隨機回答"),
-        ("pick", "Random Choice", "隨機選擇"),
-        ("rng", "Random Number", "隨機數字"),
-        ("rcg", "Random Color", "隨機顏色"),
-    ]
-    for name, english_label, chinese_label in random_commands:
-        if name in names:
-            features.append(
-                f"**{t(language, english_label, chinese_label)}:** `{prefix}{name}`"
-            )
-
-    if "autoreact" in names or "setperms" in names:
-        details = []
-        if "setperms" in names:
-            details.append(f"`{prefix}setperms`")
-        if "autoreact" in names:
-            details.append(f"`{prefix}autoreact`")
-        features.append(
-            t(language, "**Server Settings:** ", "**伺服器設定：** ")
-            + ", ".join(details)
-        )
-
-    chuni_commands = [
-        name for name in ("chart", "scores", "score", "compare") if name in names
-    ]
-    if chuni_commands:
-        features.append(
-            t(language, "**CHUNITHM:** ", "**CHUNITHM：** ")
-            + ", ".join(f"`{prefix}{name}`" for name in chuni_commands)
-            + t(language, " and related account and chart tools.", "及其他帳號與譜面工具。")
-        )
-    if "feed" in names:
-        features.append(
-            t(
-                language,
-                f"**Feed Tracker:** `{prefix}feed` tracks supported social accounts.",
-                f"**動態追蹤：** 使用 `{prefix}feed` 追蹤支援的社交帳號。",
-            )
-        )
-    if bot.get_cog("AICog") is not None or "chat" in names:
-        chat = t(
-            language,
-            "**AI Chat:** Mention me with a message to chat; a bare mention opens the main menu.",
-            "**AI 對話：** 提及機械人並附上訊息即可聊天；單獨提及機械人會開啟主選單。",
-        )
-        if "chatreset" in names:
-            chat += t(
-                language,
-                f" Use `{prefix}chatreset` to clear the conversation.",
-                f" 使用 `{prefix}chatreset` 清除對話。",
-            )
-        features.append(chat)
-
-    if not features:
-        features.append(
-            t(
-                language,
-                "Use the buttons below to browse available commands.",
-                "使用下方按鈕瀏覽可用指令。",
-            )
-        )
-
-    description = [
-        t(
-            language,
-            "Welcome to the bot! Use the buttons below to browse command details.",
-            "歡迎使用機械人！使用下方按鈕瀏覽指令說明。",
-        ),
-        "",
-        t(language, "🔹 **Command Prefix**", "🔹 **指令前綴**"),
-        t(
-            language,
-            f"Use `{prefix}` as the command prefix (for example, `{prefix}menu`).",
-            f"使用 `{prefix}` 作為指令前綴（例如 `{prefix}menu`）。",
-        ),
-        "",
-        t(language, "🔹 **Features**", "🔹 **功能**"),
-        *features,
-        "",
-        t(language, "🔹 **Navigation**", "🔹 **瀏覽方式**"),
-        t(
-            language,
-            "Use Previous and Next to browse individual command details. A bare mention opens the main menu; mention me with text to chat.",
-            "使用「上一頁」和「下一頁」瀏覽個別指令說明。單獨提及機械人會開啟主選單；提及時附上文字則會開始聊天。",
-        ),
-    ]
-    embed = discord.Embed(
-        title=t(language, "Bot User Manual", "機械人使用手冊"),
-        description="\n".join(description),
-        color=0x3498DB,
-    )
-    embed.set_footer(
-        text=t(
-            language,
-            f"Page 1/{page_count} | Use {prefix}help for the full user manual.",
-            f"第 1/{page_count} 頁 | 使用 {prefix}help 開啟完整使用手冊。",
-        )
-    )
-    return embed
-
-
-async def build_manual_pages(
-    ctx: PenguinContext,
-    commands_list: list[commands.Command] | None = None,
-) -> list[discord.Embed]:
-    bot = ctx.bot
-    language = get_manual_language(ctx)
-    help_command = bot.help_command.copy() if bot.help_command is not None else None
-    if help_command is not None:
-        help_command.context = ctx
     if commands_list is None:
         commands_list = []
-        if help_command is not None:
-            for command_list in help_command.get_bot_mapping().values():
-                commands_list.extend(
-                    await help_command.filter_commands(command_list, sort=True)
-                )
+        if bot.help_command is not None:
+            manual = bot.help_command.copy()
+            manual.context = ctx
+            for group in manual.get_bot_mapping().values():
+                commands_list.extend(await manual.filter_commands(group))
 
     visible = {
-        command.qualified_name: command
-        for command in commands_list
-        if not command.hidden and command.name != "help"
-    }
-    roots = sorted(
-        (command for command in visible.values() if command.parent is None),
-        key=lambda command: command.qualified_name,
-    )
-
-    prefix_names = {command.name for command in roots}
-    slash_only = [
         command
-        for command in bot.tree.get_commands()
-        if command.name not in prefix_names
-        and command.name != "help"
-        and bot.get_command(command.name) is None
+        for command in commands_list
+        if command.parent is None and not command.hidden and command.name != "help"
+    }
+    prefix = manual_prefix(ctx)
+    entries = {}
+    for app in bot.tree.get_commands(type=discord.AppCommandType.chat_input):
+        if app.name == "help":
+            continue
+        command = bot.get_command(app.name)
+        if (
+            command is not None
+            and command not in visible
+            and getattr(command, "app_command", None) is app
+        ):
+            continue
+        entries[app.name] = f"`/{app.name}`"
+    if prefix != "/":
+        entries.update({c.name: f"`{prefix}{c.name}`" for c in visible})
+
+    language = get_manual_language(ctx)
+    groups = [
+        ("CHUNITHM", ("song", "chart", "score", "b50", "recent", "compare")),
+        (
+            t(language, "Catalog", "曲庫"),
+            ("song_search", "find", "tags", "alias", "jacket", "courses"),
+        ),
+        (t(language, "Account", "帳號"), ("login", "account", "dailyupdate")),
+        (
+            t(language, "Tools", "試算"),
+            ("calculate", "const", "rating", "rating_chart", "border", "anmitsu"),
+        ),
+        (
+            t(language, "Fun", "娛樂"),
+            ("ask", "pick", "rng", "rcg", "gacha", "copypasta"),
+        ),
+        ("YouTube", ("play", "add", "search", "control", "queue", "nowplaying")),
+        (
+            t(language, "Playback", "播放"),
+            ("previous", "pause", "next", "playmode", "stop"),
+        ),
+        (t(language, "Voice", "語音"), ("join", "leave", "fuckoff")),
+        (t(language, "Multilingual TTS", "多語朗讀"), ("tts", "ttslang")),
+        (
+            t(language, "Server", "伺服器"),
+            ("keyword", "permissions", "lang", "feed", "vto"),
+        ),
     ]
-    page_count = 1 + len(roots) + len(slash_only)
-    pages = [_home_page(ctx, roots, page_count, language)]
-
-    for command in roots:
-        children = None
-        if isinstance(command, commands.Group):
-            children = command.commands
-            if help_command is not None:
-                children = await help_command.filter_commands(children, sort=True)
-        pages.append(
-            build_command_page(
-                ctx,
-                command,
-                len(pages) + 1,
-                page_count,
-                language,
-                children=children,
-            )
-        )
-
-    for command in sorted(slash_only, key=lambda item: item.name):
-        pages.append(
-            _app_command_page(ctx, command, len(pages) + 1, page_count, language)
-        )
-    return pages
+    lines = []
+    for label, names in groups:
+        row = [entries.pop(name) for name in names if name in entries]
+        if row:
+            lines.append(f"**{label}**  {' '.join(row)}")
+    if entries:
+        others = " ".join(entries[name] for name in sorted(entries))
+        lines.append(f"**{t(language, 'Other', '其他')}**  {others}")
+    embed = discord.Embed(
+        title=t(language, "Commands", "指令"),
+        description="\n".join(lines),
+        color=0x3498DB,
+    )
+    if bot.tree.get_command("song") is not None:
+        embed.set_footer(text=f"{prefix}help song")
+    return embed
 
 
 async def show_help_manual(
@@ -856,9 +714,7 @@ async def show_help_manual(
     session_for(ctx).move("help", remember=False)
     if getattr(ctx, "interaction", None) is not None:
         ctx.interaction._baton = ctx
-    language = get_manual_language(ctx)
-    pages = await build_manual_pages(ctx, commands_list)
-    view = HelpManualView(ctx, pages, language)
+    view = HelpManualView(ctx, await _command_index(ctx, commands_list))
     session_for(ctx).active_view = view
     await view.start()
     return view

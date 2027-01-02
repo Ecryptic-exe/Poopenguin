@@ -352,11 +352,12 @@ async def test_song_detail_renders_actual_database_annotation(catalog):
             "★★★" in annotation.value
             and "https://example.com/chart" in annotation.value
         )
-        assert "Luna reviewed" in annotation.value and "已審核" not in annotation.name
+        assert "Luna" not in annotation.value and "Poopenguin" not in annotation.value
+        assert "已審核" not in annotation.name
         rollback_annotations(path, batch, apply=True)
         empty = await view.render(SongDetailsState(tab="chart"))
         assert not any(
-            field.name == "社群譜面資料"
+            field.name == annotation.name
             for page in empty.pages
             for embed in page
             for field in embed.fields

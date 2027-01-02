@@ -1,3 +1,4 @@
+import asyncio
 import contextlib
 import io
 from asyncio import TimeoutError
@@ -10,7 +11,7 @@ import discord
 from discord import Interaction, app_commands
 from discord.ext import commands
 from discord.ext.commands import Context
-from sqlalchemy import update
+from sqlalchemy import Executable, update
 from sqlalchemy.dialects.sqlite import insert
 
 from chuni_penguin.adapters.chunithm_net import ChunithmNetAdapter
@@ -20,8 +21,9 @@ from chuni_penguin.config import config
 from chuni_penguin.context import PenguinContext
 from chuni_penguin.database import Cookie
 from chuni_penguin.logging import logged_app_command, logged_prefix_command, logger
+from chuni_penguin.services.net_session import clear_net_session, record_net_login
 from chuni_penguin.ui import LoginFlowView
-from chuni_penguin.utils.chunithm_i18n import ui_text
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
 if TYPE_CHECKING:
     from chuni_penguin.bot import ChuniBot
@@ -32,6 +34,57 @@ class AuthCog(commands.Cog, name="Auth"):
         self.bot = bot
         self.utils = self.bot.utils
         self.random = SystemRandom()
+
+    async def _write_net_account(
+        self,
+        user_id: int,
+        statement: Executable,
+        *,
+        login_cookie: str | None = None,
+        profile=None,
+    ) -> None:
+        from chuni_penguin.services.net_scores import invalidate_net_database
+
+        # A queued transaction can commit even if its caller leaves the panel.
+        # Keep the account lock until the write and cache invalidation agree.
+        database = self.bot.database
+        write = asyncio.ensure_future(database.writer.execute(statement))
+        cancelled = None
+        while not write.done():
+            try:
+                await asyncio.shield(write)
+            except asyncio.CancelledError as error:
+                cancelled = error
+        write.result()
+        invalidate_net_database(database, user_id)
+        if login_cookie is None:
+            clear_net_session(database, user_id)
+        else:
+            entry = record_net_login(database, user_id, login_cookie, profile)
+            get_cog = getattr(self.bot, "get_cog", None)
+            daily = get_cog("DailyUpdate") if get_cog else None
+            if daily is not None and entry and entry.daily_login:
+                # Account writes are serialized by user_locks. Complete the
+                # marker before releasing that lock, even on cancellation.
+                marker = asyncio.create_task(
+                    asyncio.to_thread(
+                        daily.store.mark_verified_login, user_id, entry.daily_login
+                    )
+                )
+                while not marker.done():
+                    try:
+                        await asyncio.shield(marker)
+                    except asyncio.CancelledError as error:
+                        cancelled = error
+                    except OSError:
+                        break
+                if marker.exception() is not None:
+                    await logger.awarning(
+                        "Daily login marker unavailable",
+                        error_type=type(marker.exception()).__name__,
+                    )
+        if cancelled is not None:
+            raise cancelled
 
     @commands.hybrid_command(name="logout", extras={"invoke_on_edit": False})
     @logged_prefix_command
@@ -74,9 +127,10 @@ class AuthCog(commands.Cog, name="Auth"):
                     tag="chunithm_net_logout_failed",
                     user_id=ctx.author.id,
                 )
-                msg = (
-                    "There was an error signing out from CHUNITHM-NET. "
-                    "However, your account has been deleted from our records."
+                msg = t(
+                    get_chunithm_language(ctx),
+                    "Unlinked here. CHUNITHM-NET sign-out failed.",
+                    "已解除本機連結。CHUNITHM-NET 登出失敗。",
                 )
 
         async with ctx.typing():
@@ -85,7 +139,7 @@ class AuthCog(commands.Cog, name="Auth"):
                 .where(Cookie.discord_id == ctx.author.id)
                 .values(cookie="")
             )
-            await self.bot.database.writer.execute(stmt)
+            await self._write_net_account(ctx.author.id, stmt)
 
         if getattr(ctx, "interaction", None) is not None:
             from chuni_penguin.ui.panel import show_account
@@ -140,17 +194,23 @@ class AuthCog(commands.Cog, name="Auth"):
             limiter=self.bot.chunithm_networks.chunithm_net_limiter,
         ) as client:
             try:
-                await client.get_minimal_profile()
+                profile = await client.get_minimal_profile()
             except NetworkError as e:
                 return e
 
+        login_cookie = client.lwp_cookie_jar
         query = insert(Cookie).values(
-            discord_id=id, cookie=client.lwp_cookie_jar, kamaitachi_token=None
+            discord_id=id, cookie=login_cookie, kamaitachi_token=None
         )
         query = query.on_conflict_do_update(
             index_elements=[Cookie.discord_id], set_={"cookie": query.excluded.cookie}
         )
-        await self.bot.database.writer.execute(query)
+        await self._write_net_account(
+            id,
+            query,
+            login_cookie=login_cookie,
+            profile=profile if getattr(client, "discord_id", id) == id else None,
+        )
 
         return None
 
@@ -210,15 +270,10 @@ class AuthCog(commands.Cog, name="Auth"):
                         message_id=ctx.message.id,
                     )
 
-                    please_delete_message = (
-                        "You sent the command in a public channel and included your "
-                        "CHUNITHM-NET cookie, which leaves your CHUNITHM-NET account at risk. "
-                        "Please delete the command yourself, as I do not have sufficient "
-                        "permissions to do it. "
-                        "Please also practice some internet safety and don't send credentials "
-                        "in public places.\n\n"
-                        "Visit https://chunithm-net-eng.com/mobile/home/userOption/logout/ "
-                        "on the tab you retrieved the cookie from to revoke the cookie."
+                    please_delete_message = t(
+                        get_chunithm_language(ctx),
+                        " Delete the message and sign out of CHUNITHM-NET to revoke the exposed session.",
+                        "請刪除含登入資料的訊息並登出 CHUNITHM-NET。",
                     )
 
             await logger.adebug(
@@ -234,11 +289,15 @@ class AuthCog(commands.Cog, name="Auth"):
             )
 
             await ctx.respond_or_edit(
-                "Login instructions have been sent to your DMs. "
-                f"(please **enable Privacy Settings -> Direct Messages** if you haven't received it.)\n\n{please_delete_message}"
+                t(
+                    get_chunithm_language(ctx),
+                    "Check your DMs to sign in.",
+                    "請到私訊登入。",
+                )
+                + please_delete_message
             )
         elif clal is not None and is_valid_clal(clal):
-            if (e := await self._verify_and_login(ctx.author.id, clal)) is None:
+            if await self._verify_and_login(ctx.author.id, clal) is None:
                 await logger.adebug(
                     "User logged in.", tag="user_logged_in", user_id=ctx.author.id
                 )
@@ -247,9 +306,6 @@ class AuthCog(commands.Cog, name="Auth"):
                     embed=discord.Embed(
                         color=discord.Color.green(),
                         title=ui_text(ctx, "Successfully logged in"),
-                        description=ui_text(
-                            ctx, "You can now use the bot's CHUNITHM-NET commands."
-                        ),
                     ),
                 )
 
@@ -259,7 +315,7 @@ class AuthCog(commands.Cog, name="Auth"):
                 user_id=ctx.author.id,
             )
 
-            msg = f"Invalid cookie: {e.__class__.__name__}: {e}"
+            msg = ui_text(ctx, "Failed to login")
             raise commands.CommandError(msg)
 
         passcode = str(self.random.randrange(10**5, 10**6))
@@ -272,19 +328,10 @@ class AuthCog(commands.Cog, name="Auth"):
         )
 
         if ctx.channel == channel or ctx.interaction is not None:
-            msg = await view.start(
-                content=ui_text(
-                    ctx, "若要連結 Kamaitachi 帳號，請改用 `/kamaitachi link`。"
-                ),
-            )
+            msg = await view.start()
         else:
             try:
-                msg = await view.start_in(
-                    channel,
-                    content=ui_text(
-                        ctx, "若要連結 Kamaitachi 帳號，請改用 `/kamaitachi link`。"
-                    ),
-                )
+                msg = await view.start_in(channel)
             except discord.errors.Forbidden:
                 await logger.awarning(
                     "could not send login instructions",
@@ -301,7 +348,7 @@ class AuthCog(commands.Cog, name="Auth"):
                     f"chunithm_login_{passcode}", timeout=300
                 )
 
-            if (e := await self._verify_and_login(ctx.author.id, clal)) is None:  # type: ignore[reportGeneralTypeIssues]
+            if await self._verify_and_login(ctx.author.id, clal) is None:  # type: ignore[reportGeneralTypeIssues]
                 await logger.adebug(
                     "User logged in.", tag="user_logged_in", user_id=ctx.author.id
                 )
@@ -312,9 +359,6 @@ class AuthCog(commands.Cog, name="Auth"):
                     discord.Embed(
                         color=discord.Color.green(),
                         title=ui_text(ctx, "Successfully logged in"),
-                        description=ui_text(
-                            ctx, "You can now use the bot's CHUNITHM-NET commands."
-                        ),
                     ),
                 )
             else:
@@ -330,7 +374,6 @@ class AuthCog(commands.Cog, name="Auth"):
                     discord.Embed(
                         color=discord.Color.red(),
                         title=ui_text(ctx, "Failed to login"),
-                        description=ui_text(ctx, "登入憑證驗證失敗，請重新登入。"),
                     ),
                 )
         except TimeoutError:
@@ -343,8 +386,9 @@ class AuthCog(commands.Cog, name="Auth"):
                 msg,
                 discord.Embed(
                     color=discord.Color.yellow(),
-                    title="Login session timed out",
-                    description=f"Please use `{'/' if ctx.interaction else config.bot.default_prefix}login` to restart the login process.",
+                    title=t(
+                        get_chunithm_language(ctx), "Login timed out.", "登入已逾時。"
+                    ),
                 ),
             )
 

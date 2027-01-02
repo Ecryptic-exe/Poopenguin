@@ -83,7 +83,7 @@ uv run --no-sync python -X utf8 launcher.py --env-file .env
 
 ## 部署提醒
 
-- 成績分佈使用公開 Chunirec 資料與 C 產圖依賴；首次所選譜面需要網路，之後使用快取。
+- 成績分佈使用隨附的 Chunilib 和 Chunirec 公開彙總及圖表依賴。離線範例見[分析卡](../preview/analysis.html)。個人成績僅查 CHUNITHM-NET。
 - Poopenguin 選配模組仍依 `.env.example`／設定檔啟用；沒有自動附帶管理資料或外部服務憑證。
 - `reports/` 的測試及執行報告、其他產出圖與本機工作紀錄是執行後產生的檔案，未將本機紀錄當成部署必備資料。
 - `.gitattributes` 保留來源證據與譜面資料的原始位元組，避免 Windows 換行轉換破壞輸入雜湊。
