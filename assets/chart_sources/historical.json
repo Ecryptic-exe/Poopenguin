@@ -1,0 +1,18 @@
+{
+  "version": "20261022v3",
+  "origin": "v2026.4/assets/tsaibee/catalog",
+  "files": {
+    "idx.json": {
+      "sha256": "b58e94c66c7ff58d11f1e34f5be6d69d81705d30d863e0bcecf25b69117e3375",
+      "bytes": 798035
+    },
+    "mate.json": {
+      "sha256": "0848dd73e37e411d49cd1644d09ac5c34cde38f03f52fee3a9dad3c05c3c117b",
+      "bytes": 245419
+    },
+    "version.json": {
+      "sha256": "d242f079f9a43423cc8ebba08f13c03db6d94077071f4c69cc40f6cf3fffb59e",
+      "bytes": 25
+    }
+  }
+}

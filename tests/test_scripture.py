@@ -125,6 +125,60 @@ async def dispatch_chat(bot, msg, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_default_guild_chat_uses_live_keyword_sets_and_keeps_moderation_opt_in(
+    tmp_path, monkeypatch, local_settings
+):
+    from chuni_penguin.application.offline import create_fixture_database, deny_network
+    from chuni_penguin.bot import ChuniBot
+    from chuni_penguin.config import Config, use_config
+
+    monkeypatch.setattr(config, "KEYWORDS_FILE", str(tmp_path / "keywords.json"))
+    monkeypatch.setattr(config, "SETTINGS_FILE", str(tmp_path / "settings.json"))
+    config.save_settings({"autoban": {"100": {}}, "autoreact": {"100": {"emoji": "✅"}}})
+    url = await create_fixture_database(tmp_path / "chat.sqlite3")
+    settings = Config.from_mapping({"bot": {"db_connection_string": url}})
+    attempts = []
+    with use_config(settings), deny_network(attempts):
+        async with ChuniBot(settings, offline=True, cache_dir=tmp_path / "cache") as bot:
+            await bot.setup_hook()
+            bot._connection.user = SimpleNamespace(id=999, mentioned_in=lambda _: False)
+            guild = SimpleNamespace(id=22, name="Offline", self_role=None, ban=AsyncMock())
+            channel = SimpleNamespace(id=100, name="Chat", send=AsyncMock())
+
+            async def send(body, uid, mid):
+                msg = message(
+                    bot, body, author_id=uid, msg_id=mid, guild=guild, channel=channel,
+                    clean_content=body, delete=AsyncMock(), add_reaction=AsyncMock(),
+                )
+                await dispatch_chat(bot, msg, monkeypatch)
+                msg.delete.assert_not_awaited()
+                guild.ban.assert_not_awaited()
+                return msg
+
+            msg = await send(TRIGGER, 11, 1)
+            msg.reply.assert_awaited_once()
+            args, kwargs = msg.reply.await_args
+            assert args == (f"「{VERSE}」\n{CITATION}",)
+            assert kwargs["mention_author"] is False
+            assert kwargs["allowed_mentions"].to_dict() == {"parse": []}
+            msg.add_reaction.assert_awaited_once_with("✅")
+            rules = bot.get_cog("keywords").manager
+            rules.create_set("test")
+            rules.add_keyword("test", "Ping")
+            rules.add_response("test", "Pong")
+            await send("Ping!", 11, 2)
+            channel.send.assert_awaited_once_with("Pong")
+            channel.send.reset_mock()
+            rules.set_enabled("test", False)
+            for mid, uid in enumerate((11, 11, 12), start=3):
+                await send("ping", uid, mid)
+            channel.send.assert_not_awaited()
+            await send("PING", 13, 6)
+            channel.send.assert_awaited_once_with("PING")
+    assert not attempts
+
+
+@pytest.mark.asyncio
 async def test_scope_cooldown_duplicate_and_lifecycle(local_settings, monkeypatch):
     async with offline_bot() as bot:
         await bot.load_extension(EXTENSION)

@@ -10,9 +10,9 @@
 | 抽卡 | 單抽／十抽、個人目標與保底、紀錄、確認重置、角色瀏覽、機率、擁有者管理卡池與圖片 | 預設啟用 |
 | 文字模板 | 瀏覽／搜尋、隨機套用與填空、伺服器管理員新增／刪除／開關／編輯共用模板 | 預設啟用 |
 | 關鍵字 | 瀏覽／搜尋、觸發詞與回應、獨立觸發機率、伺服器管理員管理共用關鍵字組 | 管理／瀏覽預設啟用；自動回應需訊息模組 |
-| 佩麗卡經文回覆 | 辨識中英文經文，回覆整節原文、章節與譯本 | 選配，可獨立啟用 |
+| 佩麗卡經文回覆 | 辨識中英文經文，回覆整節原文、章節與譯本 | 預設啟用，可獨立停用 |
 | 語音播放 | YouTube 選歌、播放面板、語音頻道文字聊天的中文朗讀 | 預設載入 [語音 cog](#語音播放與中文朗讀) |
-| 訊息處理 | 自動反應、自動封鎖規則、提及時 Help／本機 AI、關鍵字及重複訊息回聲 | 沿用選配設定 |
+| 訊息處理 | 自動反應、自動封鎖規則、提及時 Help／本機 AI、關鍵字及重複訊息回聲 | 回覆預設啟用，自動封鎖另需明列模組 |
 | 投票禁言 | 時間設定、反應票數、門檻、限制管理員投票 | 沿用選配設定 |
 | 伺服器管理 | 頻道／身分組權限、自動反應／封鎖與語言設定 | 沿用選配設定 |
 | 動態追蹤 | Bluesky 帳號追蹤、列出／移除、手動檢查、定時輪詢 | 沿用選配設定 |
@@ -22,7 +22,7 @@
 
 ## 佩麗卡經文回覆
 
-在 `bot.ini` 的 `[cogs]` 把 `poopenguin.scripture_cog` 加入 `extra`，重新啟動後生效。它可以單獨啟用，預設關閉。索引從本機檔案建立，不需要額外服務或 Discord token。
+經文回覆預設啟用。使用 `[cogs] enabled` 白名單時，需包含 `poopenguin.scripture_cog`。若要關閉，在 `BOT_COGS_DISABLED` 列出該模組後重新啟動。索引使用本機檔案。
 
 在 Bot 可見的伺服器頻道輸入「你手裡拿的是什麼？」時，預設譯本會回覆：
 
@@ -43,9 +43,10 @@ previously implemented under `chuni_penguin.legacy_b`. The active code now lives
 under `chuni_penguin.cogs.poopenguin`; the old import names remain aliases to the
 same module objects for configuration and extension compatibility.
 
-The four default extensions are `general_cog`, `gacha_cog`, `copypasta_cog`, and
-`keywords_cog`. The optional extensions `messages_cog`, `vote_cog`, `admin_cog`,
-`feed_cog`, `ai_cog`, and `scripture_cog` stay disabled unless explicitly enabled.
+The default extensions include `general_cog`, `gacha_cog`, `copypasta_cog`,
+`keywords_cog`, `messages_cog` and `scripture_cog`. Enable `vote_cog`, `admin_cog`,
+`feed_cog` and `ai_cog` separately. Saved channel auto-ban rules require an explicit
+`messages_cog` entry in the enabled or extra modules.
 
 ## Commands and behavior
 
@@ -55,8 +56,8 @@ The four default extensions are `general_cog`, `gacha_cog`, `copypasta_cog`, and
 | `gacha_cog` | `gacha`, `gacha pull`, `gacha target [character]`, `gacha stats` (`results` alias), `gacha reset`, `gacha browse`, `gacha pool`, and owner-only `setfeatured`, `setimage`, `removeimage`, `setthumbnail`, `removethumbnail`, `reload` | Free single and ten-pull menus, personal pity targets, collection statistics, confirmed self-reset, roster browsing, rates, and artwork controls. A target is guaranteed within 200 pulls; each user's pity advances independently. `/gacha pull` opens the menu for slash users. |
 | `copypasta_cog` | `copypasta <type> <values...>` (`cp` alias), `list [search]`, `info` (`show` alias), and `create`, `delete`, `enable`, `disable`, `add`, `remove` | Global template pools with named placeholders, random selection, type browsing, search, autocomplete, and per-template fill-in menus. Edits require the Administrator permission in the invoking guild. |
 | `keywords_cog` | `keyword`, `list [search]`, `info` (`show` alias), and `create`, `delete`, `enable`, `disable`, `addkeyword`, `removekeyword`, `addresponse`, `removeresponse`, `rate` | Global case-insensitive substring triggers with independently configurable response chance. Server members can browse, and edits require the Administrator permission in the invoking guild. |
-| `scripture_cog` (optional) | Chat listener | Perlica local quotation lookup and a mention-free reply with the full verse, citation and edition. |
-| `messages_cog` (optional) | Message listener | Applies configured auto-ban and auto-reaction rules, routes mentions to shared help or local AI, checks keyword sets, and echoes three consecutive matching messages from distinct users. Server administrators are exempt from auto-ban. |
+| `scripture_cog` | Chat listener | Perlica local quotation lookup and a mention-free reply with the full verse, citation and edition. |
+| `messages_cog` | Message listener | Uses configured auto-reactions and explicitly enabled auto-ban rules, routes mentions to shared help or local AI, checks keyword sets, and echoes three consecutive matching messages from distinct users. Server administrators are exempt from auto-ban. |
 | `vote_cog` (optional) | `vto <member> [time_str]`, `setvote <count\|admin>`, reaction listener | Opens a timeout vote, records one vote per person, enforces optional admin-only voting, and applies the configured threshold. Durations accept `d`, `h`, `m`, `s`, or `random`. |
 | `admin_cog` (optional) | `setperms <channel_id> <role_id>`, `autoreact [emoji] [user]`, `autoban [reason] [delete_days=0]`, `lang` | Configures channel access, automatic reactions, automatic bans, and the guild's help/response language. Existing command checks and permissions are preserved. |
 | `feed_cog` (optional) | `feed`, `add <account> [channel] [platform=bluesky]`, `remove <account>`, `list`, `check` | Tracks Bluesky accounts, sends new posts to configured channels, and polls every five minutes. Commands require Manage Server permission. |

@@ -120,7 +120,8 @@ async def test_other_user_cannot_open_or_submit_another_review():
 def test_public_embed_shows_empty_state_without_a_five_review_prompt():
     embed = summary_embed(chart(), {"available": False, "minimum": 1})
     rendered = str(embed.to_dict())
-    assert "尚無評價" in rendered
+    assert embed.description == "尚無評價"
+    assert not embed.fields and not embed.footer.text
     assert "至少" not in rendered and "5 位" not in rendered
     assert "16–16.49" not in rendered
     assert "discord_id" not in rendered
@@ -180,10 +181,10 @@ async def test_profile_confirmation_then_review_submission_preserves_owner_chart
     assert kwargs == {"expected_revision": 2}
     result_view = changed.edit_original_response.call_args.kwargs["view"]
     assert [button.label for button in result_view.children] == ["關閉"]
-    assert (
-        "帳號與文字評論不公開"
-        in changed.edit_original_response.call_args.kwargs["embed"].description
-    )
+    result = changed.edit_original_response.call_args.kwargs["embed"]
+    assert result.title == "已儲存匿名評價"
+    assert "3" in result.description
+    assert "只有本人可以查看這則評論" not in str(result.to_dict())
     modal.stop()
     review.stop()
     original.stop()

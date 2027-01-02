@@ -10,7 +10,7 @@ from discord.utils import escape_markdown
 
 from chuni_penguin.database import Chart
 from chuni_penguin.types import Difficulty
-from chuni_penguin.utils.chunithm_i18n import ui_text
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
 from ._base import MessageKwargs, PenguinView
 from .song_labels import availability_label
@@ -32,26 +32,24 @@ class ChartResultSelect(discord.ui.Select["ChartResultsView"]):
     def __init__(self, view: "ChartResultsView") -> None:
         charts = view.page_charts
         super().__init__(
-            placeholder=ui_text(view.ctx, "選擇譜面以開啟歌曲資訊"),
+            placeholder=t(
+                get_chunithm_language(view.ctx), "Choose a chart", "選擇譜面"
+            ),
             custom_id="chart_results:chart",
             row=0,
             min_values=1,
             max_values=1,
             options=[
                 discord.SelectOption(
-                    label=(
-                        f"{' '.join(chart.song.title.splitlines())} · "
-                        f"{_difficulty_label(chart.difficulty)} {chart.level}"
-                    )[:100],
+                    label=view.chart_label(chart),
                     value=str(chart.id),
-                    description=(
-                        ui_text(
-                            view.ctx,
-                            "收錄版本 {0} · {1}",
-                            chart.version
-                            or chart.song.version
-                            or ui_text(view.ctx, "未知"),
-                            availability_label(chart.song, ctx=view.ctx),
+                    description=" · ".join(
+                        filter(
+                            None,
+                            (
+                                chart.version or chart.song.version,
+                                availability_label(chart.song, ctx=view.ctx),
+                            ),
                         )
                     )[:100],
                 )
@@ -167,6 +165,22 @@ class ChartResultsView(PenguinView["PenguinContext"]):
 
         ensure_close(self, self.ctx.author.id, ctx=self.ctx)
 
+    def _edition(self, chart: Chart) -> str:
+        if any(
+            item.song_id != chart.song_id
+            and item.song.title == chart.song.title
+            and item.difficulty == chart.difficulty
+            and item.level == chart.level
+            for item in self.page_charts
+        ):
+            return f" · #{chart.song_id}"
+        return ""
+
+    def chart_label(self, chart: Chart) -> str:
+        title = " ".join(chart.song.title.splitlines())
+        details = f" · {_difficulty_label(chart.difficulty)} {chart.level}{self._edition(chart)}"
+        return title[: 100 - len(details)] + details
+
     def _description(self) -> str:
         if not self.charts:
             return ui_text(self.ctx, "沒有符合條件的譜面。")
@@ -176,22 +190,13 @@ class ChartResultsView(PenguinView["PenguinContext"]):
         for number, chart in enumerate(self.page_charts, start=first_number):
             difficulty = _difficulty_label(chart.difficulty)
             title = escape_markdown(chart.song.title.replace("\n", " "))[:140]
-            version = escape_markdown(
-                chart.version or chart.song.version or ui_text(self.ctx, "未知")
-            )
-            status = availability_label(chart.song, ctx=self.ctx)
-            lines.append(
-                ui_text(
-                    self.ctx,
-                    "{0}. **{1} · {2}** {3}\n   收錄版本：{4} · 狀態：{5}",
-                    number,
-                    chart.level,
-                    difficulty,
-                    title,
-                    version,
-                    status,
-                )
-            )
+            version = chart.version or chart.song.version
+            suffix = self._edition(chart)
+            if version:
+                suffix += f" · {escape_markdown(version)}"
+            if chart.song.removed or not chart.song.available:
+                suffix += f" · {availability_label(chart.song, ctx=self.ctx)}"
+            lines.append(f"{number}. **{chart.level} · {difficulty}** {title}{suffix}")
         return "\n".join(lines)[:4096]
 
     def _kwargs(self) -> MessageKwargs:
@@ -200,10 +205,13 @@ class ChartResultsView(PenguinView["PenguinContext"]):
             description=self._description(),
             color=0x57B9CF,
         )
-        footer = ui_text(self.ctx, "第 {0}/{1} 頁", self.page + 1, self.page_count)
-        if self.query_label:
-            footer = f"{escape_markdown(self.query_label)[:180]} · {footer}"
-        embed.set_footer(text=footer[:2048])
+        footer = [escape_markdown(self.query_label)[:180]] if self.query_label else []
+        if self.page_count > 1:
+            footer.append(
+                ui_text(self.ctx, "第 {0}/{1} 頁", self.page + 1, self.page_count)
+            )
+        if footer:
+            embed.set_footer(text=" · ".join(footer))
         return {"content": None, "embed": embed}
 
     @override
@@ -236,16 +244,6 @@ class ChartResultsView(PenguinView["PenguinContext"]):
     async def on_timeout(self) -> None:
         self._expired = True
         await super().on_timeout()
-        if self.message is not None and not getattr(self, "_panel_inactive", False):
-            try:
-                await self.message.edit(
-                    content=ui_text(
-                        self.ctx, "篩選結果已逾時，請重新開啟 /chart 篩選。"
-                    ),
-                    allowed_mentions=discord.AllowedMentions.none(),
-                )
-            except discord.HTTPException:
-                pass
 
     async def select_chart(
         self, interaction: discord.Interaction, chart_id: str

@@ -13,15 +13,9 @@ import msgspec
 from discord.ext import commands, tasks
 from sqlalchemy import select, update
 
-import chuni_penguin.adapters.utils
 from chuni_penguin.adapters.base import NetworkAdapter
-from chuni_penguin.adapters.chunithm_net import ChuniNetError, ChunithmNetAdapter
-from chuni_penguin.adapters.errors import (
-    AlreadyFriends,
-    AuthenticationError,
-    InvalidFriendCode,
-    NetworkError,
-)
+from chuni_penguin.adapters.chunithm_net import ChunithmNetAdapter
+from chuni_penguin.adapters.errors import AuthenticationError
 from chuni_penguin.adapters.kamaitachi import KamaitachiAdapter
 from chuni_penguin.application.lifecycle import cancel_loop
 from chuni_penguin.config import Config
@@ -29,8 +23,9 @@ from chuni_penguin.context import PenguinContext
 from chuni_penguin.database import Chart, Cookie
 from chuni_penguin.logging import logger
 from chuni_penguin.services.account_context import AccountContext
-from chuni_penguin.types import Difficulty, PersonalBest
-from chuni_penguin.ui import FriendRequestWaitView
+from chuni_penguin.services.native_scores import PartialScoreSync, session_rejected
+from chuni_penguin.services.net_session import active_net_identity, reject_net_session
+from chuni_penguin.types import Difficulty
 from chuni_penguin.utils import AsyncRcContextManager, AsyncRWLockMapping
 
 if TYPE_CHECKING:
@@ -318,18 +313,33 @@ class AccountService:
 
         return f"<@{target_id}> is not logged in{network_name}."
 
+    @staticmethod
+    def _net_owner(ctx, id, kamaitachi, *, allow_shared=False):
+        if isinstance(ctx, int) or kamaitachi:
+            raise commands.CommandError("Use your own CHUNITHM-NET login.")
+        author_id = ctx.author.id if isinstance(ctx, commands.Context) else ctx.user.id
+        target_id = id if id is not None else author_id
+        if target_id != author_id and not allow_shared:
+            raise commands.CommandError(
+                "Only your own CHUNITHM-NET scores are available."
+            )
+        return target_id
+
     @contextlib.asynccontextmanager
-    async def network(self, ctx, id=None, *, kamaitachi=False, chunithm_net=False):
-        # An integer owner ID supports silent jobs using the same account locks,
-        # active-reader tracking, stored cookies, and session cleanup as commands.
-        author_id = (
-            ctx if isinstance(ctx, int)
-            else ctx.author.id if isinstance(ctx, commands.Context) else ctx.user.id
+    async def network(
+        self, ctx, id=None, *, kamaitachi=False, chunithm_net=False, allow_shared=False
+    ):
+        """Owner by default. A comparison also needs the target's sharing preference."""
+        target_id = self._net_owner(
+            ctx, id, kamaitachi, allow_shared=allow_shared and chunithm_net
         )
-        target_id = id or author_id
         async with self.user_locks[target_id]:
             manager = self._network_unlocked(
-                ctx, id, kamaitachi=kamaitachi, chunithm_net=chunithm_net
+                ctx,
+                id,
+                kamaitachi=kamaitachi,
+                chunithm_net=chunithm_net,
+                allow_shared=allow_shared,
             )
             client = await manager.__aenter__()
             self.active_users[target_id] += 1
@@ -354,77 +364,48 @@ class AccountService:
         *,
         kamaitachi: bool = False,
         chunithm_net: bool = False,
+        allow_shared: bool = False,
     ) -> AsyncGenerator[NetworkAdapter, None]:
-        author_id = (
-            ctx if isinstance(ctx, int)
-            else ctx.author.id if isinstance(ctx, commands.Context) else ctx.user.id
+        target_id = self._net_owner(
+            ctx, id, kamaitachi, allow_shared=allow_shared and chunithm_net
         )
-        target_id = id or author_id
-        is_interaction = not isinstance(ctx, int) and (
+        author_id = ctx.author.id if isinstance(ctx, commands.Context) else ctx.user.id
+        if author_id != target_id:
+            config = await self.users.fetch_user_config(target_id)
+            if config is None or config.privacy_mode is not False:
+                raise commands.CommandError(f"<@{target_id}> is not logged in.")
+        is_interaction = (
             isinstance(ctx, discord.Interaction) or ctx.interaction is not None
         )
-        user_config = await self.users.fetch_user_config(target_id)
-
-        if user_config.privacy_mode and author_id != target_id:
-            msg = f"<@{target_id}> is not logged in."
-            raise commands.CommandError(msg)
 
         async with self.database.read_sessionmaker() as session:
             stmt = select(Cookie).where(Cookie.discord_id == target_id)
             cookie = (await session.execute(stmt)).scalar_one_or_none()
 
-        if cookie is None:
+        if (
+            cookie is None
+            or active_net_identity(self.database, target_id, cookie.cookie) is None
+        ):
             msg = self._get_not_logged_in_message(
-                None, author_id, target_id, is_interaction=is_interaction
+                ChunithmNetAdapter, author_id, target_id, is_interaction=is_interaction
             )
             raise commands.CommandError(msg)
-
-        if kamaitachi:
-            if cookie.kamaitachi_token is None:
-                msg = self._get_not_logged_in_message(
-                    KamaitachiAdapter,
-                    author_id,
-                    target_id,
-                    is_interaction=is_interaction,
-                )
-                raise commands.CommandError(msg)
-
-            async with self.kamaitachi(target_id, cookie.kamaitachi_token) as client:
-                yield client
-
-            return
-
-        if chunithm_net:
-            if not cookie.cookie:
-                msg = self._get_not_logged_in_message(
-                    ChunithmNetAdapter,
-                    author_id,
-                    target_id,
-                    is_interaction=is_interaction,
-                )
-                raise commands.CommandError(msg)
-
+        client = None
+        try:
             async with self.chunithm_net(target_id, cookie.cookie) as client:
                 yield client
+        except Exception as exc:
+            cause = exc.__cause__ if isinstance(exc, PartialScoreSync) else exc
+            if not session_rejected(cause):
+                raise
+            # The owner's lock or active reader still protects this login.
+            # A timeout, maintenance response or superseded card is not expiry.
+            from chuni_penguin.services.net_scores import invalidate_net_database
 
-            return
-
-        if cookie.cookie.startswith("#LWP-Cookies-2.0"):
-            async with self.chunithm_net(target_id, cookie.cookie) as client:
-                yield client
-
-            return
-
-        if cookie.kamaitachi_token is not None:
-            async with self.kamaitachi(target_id, cookie.kamaitachi_token) as client:
-                yield client
-
-            return
-
-        msg = self._get_not_logged_in_message(
-            None, author_id, target_id, is_interaction=is_interaction
-        )
-        raise commands.CommandError(msg)
+            refreshed = getattr(client, "lwp_cookie_jar", None)
+            reject_net_session(self.database, target_id, refreshed or cookie.cookie)
+            invalidate_net_database(self.database, target_id)
+            raise AuthenticationError("Please sign in to CHUNITHM-NET again.") from None
 
     @contextlib.asynccontextmanager
     async def bot_network(self, *, kamaitachi: bool = False):
@@ -478,107 +459,4 @@ class AccountService:
     async def fetch_chunithm_net_from_friend_code(
         self, ctx: PenguinContext, friend_code: str
     ):
-        pbs: list[PersonalBest] = []
-
-        async with self.bot_network(kamaitachi=False) as client:
-            assert isinstance(client, ChunithmNetAdapter)
-
-            bot_profile = await client.get_minimal_profile()
-            friends = await client.get_friends()
-            friend = next(
-                (friend for friend in friends if friend.friend_code == friend_code),
-                None,
-            )
-
-            if friend is None:
-                try:
-                    await client.send_friend_request(friend_code)
-                except AlreadyFriends:
-                    # This can also happen if we've submitted a friend request before
-                    # but the user hasn't accepted it.
-                    pass
-                except InvalidFriendCode:
-                    # unset the friend code if it was set in the database
-                    await self.database.writer.execute(
-                        update(Cookie)
-                        .values(friend_code=None)
-                        .where(Cookie.friend_code == friend_code)
-                    )
-
-                    msg = "Could not find any users with the provided Discord user ID or friend code."
-                    raise commands.BadArgument(msg) from None
-
-                view = FriendRequestWaitView(ctx, bot_profile, timeout=180)
-
-                await view.start()
-                await view.wait()
-
-                friends = await client.get_friends()
-                friend = next(
-                    (friend for friend in friends if friend.friend_code == friend_code),
-                    None,
-                )
-
-                if friend is None:
-                    with contextlib.suppress(NetworkError):
-                        await client.remove_friend_request(friend_code)
-
-                    msg = "Friend request was not accepted. Please try again."
-                    raise commands.CommandError(msg)
-
-            friend_code = friend.friend_code
-
-            if not friend.is_favorite:
-                if sum(friend.is_favorite or False for friend in friends) >= 10:
-                    await ctx.respond_or_edit(
-                        "The bot has no favorite friend slots left. Please wait..."
-                    )
-                    tries = 0
-
-                    while (
-                        sum(friend.is_favorite or False for friend in friends) >= 10
-                        and tries <= 3
-                    ):
-                        friends = await client.get_friends()
-                        tries += 1
-                        await asyncio.sleep(30)
-
-                    if sum(friend.is_favorite or False for friend in friends) >= 10:
-                        with contextlib.suppress(NetworkError):
-                            await client.remove_friend(friend_code)
-
-                        msg = "Could not free up a favorite friend slot. Please try again later."
-                        raise commands.CommandError(msg)
-
-                await client.add_favorite_friend(friend_code)
-
-            for difficulty in Difficulty:
-                if difficulty == Difficulty.worlds_end:
-                    continue
-
-                await ctx.respond_or_edit(f"Fetching {difficulty} personal bests...")
-
-                try:
-                    # OPTIMIZATION: the bot's card should have no scores on it (or at least
-                    # no scores above 0), so enable lose_only to fetch fewer scores.
-                    difficulty_pbs = (
-                        await client.get_rival_personal_bests_by_difficulty(
-                            friend_code, difficulty, lose_only=True
-                        )
-                    )
-                except ChuniNetError as e:
-                    if e.code == 140101:
-                        msg = "Bot was unfriended before score fetch completed."
-                        raise commands.CommandError(msg) from None
-
-                    raise
-
-                pbs.extend(difficulty_pbs)
-
-            await client.remove_friend(friend_code)
-
-        pbs = await chuni_penguin.adapters.utils.process_records(
-            self.database, ctx.author.id, client.NAME, pbs
-        )
-
-        return friend.profile, pbs
+        raise commands.CommandError("Use /login to read your own CHUNITHM-NET scores.")

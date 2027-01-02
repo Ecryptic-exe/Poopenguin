@@ -26,6 +26,7 @@ class ScoreCardEmbed(discord.Embed):
         index: int | None = None,
         synthesis_alt_jacket: str | None = None,
         detailed: bool = False,
+        compact: bool = False,
         language: str | None = None,
     ):
         language = language or get_chunithm_language()
@@ -89,11 +90,15 @@ class ScoreCardEmbed(discord.Embed):
 
             footer_sections.append(f"OP: {play_op_display}")
 
-        if isinstance(record, PersonalBest) and record.play_count is not None:
-            footer_sections.append(ui_text(language, "遊玩次數 {0}", record.play_count))
-
-        if isinstance(record, PersonalBest) and record.ajc_count is not None:
-            footer_sections.append(ui_text(language, "AJC 次數：{0}", record.ajc_count))
+        if not compact and isinstance(record, PersonalBest):
+            if record.play_count is not None:
+                footer_sections.append(
+                    ui_text(language, "遊玩次數 {0}", record.play_count)
+                )
+            if record.ajc_count is not None:
+                footer_sections.append(
+                    ui_text(language, "AJC 次數：{0}", record.ajc_count)
+                )
 
         if footer_sections:
             self.set_footer(text=" · ".join(footer_sections))
@@ -104,6 +109,10 @@ class ScoreCardEmbed(discord.Embed):
             score_data += (
                 f" ▸ x{record.max_combo}{f'/{total_combo}' if total_combo else ''}"
             )
+
+        if compact:
+            self.description = score_data
+            return
 
         has_judgements = record.judgements is not None and (
             record.judgements.justice_critical >= 0
@@ -206,22 +215,23 @@ def _displayed_difficulty(record: Score) -> str:
     return f"{difficulty}"
 
 
+def score_pair_line(pair: tuple[int, int]) -> str:
+    library, rec = pair
+    return f"Chunilib {library:,} · Chunirec {rec:,} · Δ {abs(library - rec):,}"
+
+
 def source_score_embed(ctx, row, source: str) -> discord.Embed:
     """Show a search result from its own source, including unmapped snapshot rows."""
     if "record" in row:
-        embed = ScoreCardEmbed(row["record"], language=get_chunithm_language(ctx))
-    else:
-        difficulty = Difficulty(row["diff"])
-        embed = discord.Embed(
-            title=discord.utils.escape_mentions(row["title"])[:256],
-            color=difficulty.color(),
-            description=f"**{row['score']:,}** · {difficulty.name}",
-        )
-        embed.set_author(name=ctx.author.display_name[:256])
-    footer = [source]
-    if "id" in row:
-        footer.append(ui_text(ctx, "來源 ID {0}", row["id"]))
-    if embed.footer.text:
-        footer.append(embed.footer.text)
-    embed.set_footer(text=" · ".join(footer)[:2048])
+        return ScoreCardEmbed(row["record"], language=get_chunithm_language(ctx))
+
+    difficulty = Difficulty(row["diff"])
+    embed = discord.Embed(
+        title=discord.utils.escape_mentions(row["title"])[:256],
+        color=difficulty.color(),
+        description=f"**{row['score']:,}** · {difficulty.name}",
+    )
+    if source == "mixed" and "score_pair" in row:
+        embed.description += f"\n{score_pair_line(row['score_pair'])}"
+    embed.set_author(name=ctx.author.display_name[:256])
     return embed

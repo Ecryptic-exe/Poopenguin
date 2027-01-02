@@ -33,7 +33,7 @@ from chuni_penguin.types import (
 from chuni_penguin.utils import floor_to_ndp, get_jacket_url
 
 if TYPE_CHECKING:
-    from chuni_penguin.services.database import DatabaseService
+    from chuni_penguin.services.database import DatabaseService, ScoreWriteGuard
 
 
 async def hydrate_records[T: Score](
@@ -206,13 +206,20 @@ async def process_record[T: Score](
 
 
 async def process_records[T: Score](
-    database: "DatabaseService", discord_id: int, network: str, records: Sequence[T]
+    database: "DatabaseService",
+    discord_id: int,
+    network: str,
+    records: Sequence[T],
+    validate_write: "ScoreWriteGuard | None" = None,
 ) -> list[T]:
     hydrated_records = await hydrate_records(database, records)
+    if validate_write is not None:
+        await validate_write(None)
     db_records = await database.personal_bests.upsert_personal_bests(
         discord_id,
         network,
         hydrated_records,  # pyright: ignore[reportArgumentType]
+        validate_write=validate_write,
     )
     db_records_by_chart = {(r.song_id, r.difficulty): r for r in db_records}
 

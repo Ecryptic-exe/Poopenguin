@@ -22,7 +22,7 @@ class BorderView(PanelView):
         self._expired = False
         self._edit_lock = asyncio.Lock()
         self.add_item(
-            CustomJusticeButton(self, notecount, row=3, reopen_command="/tools")
+            CustomJusticeButton(self, notecount, row=3, reopen_command="/border")
         )
 
     async def _before_start(self, *, content=None):

@@ -1,0 +1,66 @@
+{
+  "task": "single_song_published_rating_score_table",
+  "source_url": "https://db.chunirec.net/music/%E3%82%AD%E3%83%9F%E3%81%A8%E3%83%9C%E3%82%AF%E3%81%B8%E3%81%AE%E8%91%AC%E9%80%81%E6%AD%8C/18f873c982981e92",
+  "requested_title": "キミとボクへの葬送歌",
+  "difficulty": "EXPERT",
+  "started_at": "2026-10-04T12:00:11.980813+08:00",
+  "fetches": [
+    {
+      "url": "https://db.chunirec.net/music/%E3%82%AD%E3%83%9F%E3%81%A8%E3%83%9C%E3%82%AF%E3%81%B8%E3%81%AE%E8%91%AC%E9%80%81%E6%AD%8C/18f873c982981e92",
+      "final_url": "https://db.chunirec.net/music/%E3%82%AD%E3%83%9F%E3%81%A8%E3%83%9C%E3%82%AF%E3%81%B8%E3%81%AE%E8%91%AC%E9%80%81%E6%AD%8C/18f873c982981e92",
+      "http_status": 200,
+      "retrieved_at": "2026-10-04T12:00:12.353557+08:00",
+      "content_type": "text/html; charset=UTF-8",
+      "raw_file": "source.html",
+      "sha256": "c5b9872f4d0a919dbbb9941997d00f3acb7c0b9ad78743b1a6ab20581ab5cd3a"
+    },
+    {
+      "url": "https://db.chunirec.net/assets/js/music.js?v=2_50_0015",
+      "final_url": "https://db.chunirec.net/assets/js/music.js?v=2_50_0015",
+      "http_status": 200,
+      "retrieved_at": "2026-10-04T12:00:12.420790+08:00",
+      "content_type": "application/javascript; charset=utf-8",
+      "raw_file": "music.js",
+      "sha256": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    }
+  ],
+  "errors": [],
+  "llm_used": false,
+  "tag_pipeline_changed": false,
+  "statistics_generated_at": null,
+  "title": "キミとボクへの葬送歌",
+  "chart": {
+    "difficulty_code": "EXP",
+    "level": "13+",
+    "const": "13.9",
+    "const_confirmed": false,
+    "notes": "-",
+    "evidence_locator": "chart info row: EXP"
+  },
+  "statistic_label": "BEST 枠平均別平均スコア",
+  "statistics_locator": "#urec_pdx prefix E",
+  "statistics_text_range": {
+    "start": 5542,
+    "end": 8603
+  },
+  "total_players": 5209,
+  "rank_csv_file": "rating_rank_counts.csv",
+  "rank_csv_rows": 29,
+  "rank_csv_sha256": "529b57c0bd6a0c9a984b39b07a30cf38fb262d73a30d169b96426ce1d5c60a40",
+  "status": "complete",
+  "completed_at": "2026-10-04T12:00:12.453733+08:00",
+  "rows": 28,
+  "csv_file": "rating_score_table.csv",
+  "csv_sha256": "b1c6efebf26d0b4b56a41515440ea149f6eb6f5b5d275a2c22ff1469fa514680",
+  "csv_roundtrip_valid": true,
+  "missing_scores": 0,
+  "interpretation": "Published BEST-slot-average groups versus mean score on this chart; not a score-to-chart-rating formula.",
+  "derivation": {
+    "mode": "offline_reparse",
+    "source_folder": "18f873c982981e92_MAS",
+    "source_manifest_sha256": "64773c3dd200b6d443261f9d4c2ed2e3d879748fbf9c64613a6079f93a5ce405",
+    "parsed_at": "2026-12-28T00:54:12.005410+08:00",
+    "source_fetches": 0,
+    "notes": "Original capture metadata and bytes retained. The archived HTML statistics for this difficulty were parsed locally."
+  }
+}

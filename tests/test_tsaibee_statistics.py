@@ -11,6 +11,7 @@ from chuni_penguin.services.tsaibee_statistics import (
     StatisticsUnavailable,
     TsaibeeStatistics,
     parse_statistics,
+    statistics_for,
 )
 from chuni_penguin.ui.tsaibee_statistics import statistics_embeds
 
@@ -159,6 +160,22 @@ async def test_http_failure_uses_the_dated_user_capture():
 
 
 @pytest.mark.asyncio
+async def test_default_bot_uses_dated_statistics_without_anonymous_requests(monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Default statistics should read both local tables")
+
+    monkeypatch.setattr(httpx.AsyncClient, "stream", forbidden)
+    bot = SimpleNamespace(offline=False)
+    result = await statistics_for(bot).chart(45, "MAS")
+    assert result.source.saved and result.band_source.saved
+    assert result.source.observed_at == result.band_source.observed_at == "2026-10-30"
+    assert result.overall.aj == 126 and len(result.bands) == 18
+    supplied = TsaibeeStatistics()
+    bot.tsaibee_statistics = supplied
+    assert statistics_for(bot) is supplied
+
+
+@pytest.mark.asyncio
 async def test_offline_mode_does_not_attempt_an_http_request():
     def forbidden(request):
         raise AssertionError("Offline mode must not attempt a request")
@@ -203,11 +220,9 @@ async def test_statistics_cards_use_existing_pagination_and_languages(
     monkeypatch.setattr(
         "chuni_penguin.utils.chunithm_i18n.get_chunithm_language", lambda ctx: language
     )
-    pages = await statistics_embeds(
-        ctx,
-        SimpleNamespace(id=45, title="L9"),
-        SimpleNamespace(difficulty="MAS", level="13+"),
-    )
+    song = SimpleNamespace(id=45, title="L9", artist="paraoka")
+    chart = SimpleNamespace(song_id=song.id, song=song, difficulty="MAS", level="13+")
+    pages = await statistics_embeds(ctx, song, chart)
     assert len(pages) == 4
     text = " ".join(field.name + field.value for field in pages[0][0].fields)
     assert "126" in text and "196" in text and "SSS+" in text

@@ -1,16 +1,17 @@
 import asyncio
 import itertools
 from collections.abc import Sequence
+from io import BytesIO
 from typing import TYPE_CHECKING, AsyncContextManager, override
 
 import discord.ui
 from discord.ext.commands import Context
 
-from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, ui_text
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
 from ._base import MessageKwargs
 from ._pagination import ListPageSource, PaginationView, SerializedPaginationView
-from .components.score_card_embed import ScoreCardEmbed
+from .components.score_card_embed import ScoreCardEmbed, _displayed_difficulty
 
 if TYPE_CHECKING:
     from chuni_penguin.adapters.base import NetworkAdapter
@@ -36,16 +37,15 @@ def split_scores_into_credits(scores: list["RecentScore"]) -> list[list["RecentS
 
 
 class RecentRecordsPageSource(ListPageSource[list["RecentScore"]]):
-    def __init__(self, pages, *, player, source, synthesis_alt_jacket):
+    def __init__(self, pages, *, player, synthesis_alt_jacket):
         super().__init__(pages, per_page=1)
         self.player = discord.utils.escape_markdown(
             discord.utils.escape_mentions(player), ignore_links=False
         )
-        self.source = source
         self.synthesis_alt_jacket = synthesis_alt_jacket
 
     def heading(self, ctx):
-        return f"**{ui_text(ctx, '最近遊玩')}** · {self.player} · {self.source}"
+        return f"**{ui_text(ctx, '最近遊玩')}** · {self.player}"
 
     @override
     async def format_page(
@@ -55,11 +55,10 @@ class RecentRecordsPageSource(ListPageSource[list["RecentScore"]]):
             return {
                 "embed": discord.Embed(
                     title=ui_text(menu.ctx, "最近遊玩"),
-                    description=ui_text(
-                        menu.ctx,
-                        "{0} 沒有回傳 {1} 的最近遊玩紀錄。",
-                        self.source,
-                        self.player,
+                    description=t(
+                        get_chunithm_language(menu.ctx),
+                        f"{self.player} · No recent plays.",
+                        f"{self.player} · 暫無遊玩紀錄。",
                     ),
                 )
             }
@@ -107,7 +106,6 @@ class RecentRecordsView(SerializedPaginationView):
         source = RecentRecordsPageSource(
             pages,
             player=userinfo.username,
-            source=network_client.NAME,
             synthesis_alt_jacket=synthesis_alt_jacket,
         )
         super().__init__(ctx, source)
@@ -132,7 +130,37 @@ class RecentRecordsView(SerializedPaginationView):
             self.dropdown.options = self._options[0]
             self.back_to_plays.label = ui_text(ctx, "返回本頁紀錄")
             self.add_item(self.dropdown)
-            self.add_item(self.back_to_plays)
+
+    async def send_summary(self):
+        """Show the latest credit. The account panel retains the detailed reader."""
+        try:
+            await self.close_network()
+            payload = await self._before_start()
+            cards = payload.get("embeds", [])
+            if len(self.scores) > len(cards) or (
+                len(cards) > 1 and any(card.fields for card in cards)
+            ):
+                lines = [
+                    f"{i}. {' '.join(play.song.title.split())} "
+                    f"[{_displayed_difficulty(play)}] · {play.score:,}"
+                    for i, play in enumerate(self.scores, 1)
+                ]
+                if len(cards) > 1:
+                    for i, card in enumerate(cards, 1):
+                        if card.fields:
+                            lines.append(f"\n#{i} {card.author.name or ''}".rstrip())
+                            lines.extend(
+                                f"{field.name}\n{field.value}" for field in card.fields
+                            )
+                            card.clear_fields()
+                payload["files"] = [
+                    discord.File(
+                        BytesIO("\n".join(lines).encode()), filename="recent.txt"
+                    )
+                ]
+            await self.ctx.respond_or_edit(**payload, ephemeral=True)
+        finally:
+            self.stop()
 
     async def _before_start(self, *, content: str | None = None):
         if not self.scores or not self.network_client.SUPPORTS_DETAILED_RECENT_SCORE:
@@ -147,7 +175,7 @@ class RecentRecordsView(SerializedPaginationView):
             self.dropdown.options = self._options[page_index]
             for option in self.dropdown.options:
                 option.default = False
-            self.back_to_plays.disabled = True
+            self.remove_item(self.back_to_plays)
             await super().show_page(interaction, page_index)
 
     async def on_timeout(self):
@@ -162,7 +190,7 @@ class RecentRecordsView(SerializedPaginationView):
             if manager is not None:
                 await manager.__aexit__(None, None, None)
 
-    @discord.ui.button(label="Back to plays", row=4, disabled=True)
+    @discord.ui.button(label="Back to plays")
     async def back_to_plays(
         self, interaction: discord.Interaction, _: discord.ui.Button
     ):
@@ -206,7 +234,8 @@ class RecentRecordsView(SerializedPaginationView):
                     return
                 for option in self.dropdown.options:
                     option.default = option.value == str(idx)
-                self.back_to_plays.disabled = False
+                if self.back_to_plays not in self.children:
+                    self.add_item(self.back_to_plays)
                 assert isinstance(self.source, RecentRecordsPageSource)
                 await self.edit_message(
                     interaction,

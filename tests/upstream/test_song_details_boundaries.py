@@ -1,5 +1,4 @@
 import asyncio
-from dataclasses import replace
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock
@@ -57,25 +56,30 @@ def test_reader_paginates_long_fields_without_mutating_or_repeating_them():
 
 @pytest.mark.asyncio
 async def test_switch_to_missing_view_keeps_tab_clears_attachment_and_clamps_page():
-    from chuni_penguin.database import SdvxinChartView
+    from tests.upstream.test_chart_view import seed_record
     from tests.upstream.test_song_details import interaction as click
 
-    song, charts = make_song()
-    charts[2].sdvxin_chart_view = SdvxinChartView(
-        id="130001", song_id=1, difficulty="MAS", end_index=""
-    )
+    selected = seed_record(120, "MAS")
+    song = selected.song
+    missing = type(selected)(song_id=song.id, song=song, difficulty="ULT", level="15")
+    charts = [selected, missing]
     with use_config(Config.from_mapping({"fun": {"language": "chinese"}})):
         view, data = make_view((song, charts))
         data.chart_image = AsyncMock(return_value=b"fixture")
         await view.transition(cast(discord.Interaction, click()), tab="view")
+        assert view.message.edit.await_args.kwargs["attachments"]
         await view.transition(
             cast(discord.Interaction, click()), difficulty="ULT", page=7
         )
         assert view.message is not None and isinstance(view.message.edit, AsyncMock)
         payload = view.message.edit.call_args.kwargs
         assert view.state.tab == "view" and view.state.page == 0
-        assert "ULTIMA" in payload["embeds"][0].author.name
-        assert "尚無視譜" in payload["embeds"][0].description
+        chooser = next(
+            item for item in view.children if isinstance(item, SongDifficultySelect)
+        )
+        assert "ULTIMA" in next(opt.label for opt in chooser.options if opt.default)
+        assert not payload["embeds"][0].author.name
+        assert "暫無視譜" in payload["embeds"][0].description
         assert payload["attachments"] == [] and not payload["embeds"][0].image.url
         await view.deactivate()
 
@@ -88,17 +92,25 @@ async def test_large_variant_family_keeps_all_charts_reachable():
     charts = [pair[1][0] for pair in variants]
     view, _ = make_view(*variants, variant_charts=charts)
     await view._before_start()
-    view.state = replace(view.state, song_index=27)
-    await view.transition(cast(discord.Interaction, click()), page=0)
-    pager = next(item for item in view.children if isinstance(item, SongPageSelect))
-    pager._values = ["next_song"]
+    for i in range(len(variants)):
+        assert view.state.song_index == i and view.state.difficulty == "WE"
+        assert view.songs[view.state.song_index].id == i + 1
+        assert not any(isinstance(item, SongDifficultySelect) for item in view.children)
+        menu = next(
+            item for item in view.children if item.custom_id == "song_details:more"
+        )
+        assert "tab:rating" not in {option.value for option in menu.options}
+        assert_rows(view)
+        pager = next(item for item in view.children if isinstance(item, SongPageSelect))
+        assert len(pager.options) <= 25
+        if i < len(variants) - 1:
+            assert "next_song" in {opt.value for opt in pager.options}
+            pager._values = ["next_song"]
+            await pager.callback(cast(discord.Interaction, click()))
+    assert {opt.value for opt in pager.options} == {"previous_song"}
+    pager._values = ["previous_song"]
     await pager.callback(cast(discord.Interaction, click()))
-    choose = next(
-        item for item in view.children if isinstance(item, SongDifficultySelect)
-    )
-    assert choose.options[0].value == "28:WE"
-    assert len(choose.options) <= 25
-    assert_rows(view)
+    assert view.state.song_index == 27 and view.state.difficulty == "WE"
     await view.deactivate()
 
 
@@ -181,12 +193,11 @@ async def test_public_song_uses_latest_share_preference_on_score_click(
 
 
 @pytest.mark.asyncio
-async def test_snapshot_suppresses_unknown_clear_and_retains_mapping_and_time(ctx):
+async def test_stale_card_never_displays_or_relabels_an_imported_snapshot(ctx):
     import json
 
     from chuni_penguin.database import PersonalBest as DBPersonalBest
     from chuni_penguin.database import PlayerSource
-    from chuni_penguin.ui.song_details import SongDetailsState
 
     canonical = (await ctx.find_songs("Offline fixture")).songs[0]
     source = "chunirec:jp2"
@@ -225,10 +236,19 @@ async def test_snapshot_suppresses_unknown_clear_and_retains_mapping_and_time(ct
     )
     card = await show_song(ctx, canonical.title)
     assert isinstance(card, SongDetailsView)
-    frame = await card.render(SongDetailsState(tab="scores", network=source))
-    embed = frame.pages[0][0]
-    assert embed.description is not None
-    assert "975,000" in embed.description and "1,010,000" not in embed.description
-    assert "FAILED" not in embed.description and "CLEAR" not in embed.description
-    assert "快照儲存於 <t:" in embed.description and "Chunirec jp2" in embed.description
-    await card.deactivate()
+    request = AsyncMock()
+    original = ctx.bot.services.accounts.network
+    try:
+        ctx.bot.services.accounts.network = request
+        await card.transition(interaction(ctx), tab="scores", network=source)
+        request.assert_not_called()
+        last = ctx.message.payloads[-1]
+        body = str([embed.to_dict() for embed in last.get("embeds", ())])
+        assert "975,000" not in body and "1,010,000" not in body
+        assert "song_details:network" not in str(card.to_components())
+        async with ctx.bot.begin_db_read() as db:
+            row = await db.get(PlayerSource, (ctx.author.id, source))
+            assert json.loads(row.payload)["unmapped"] == 1
+    finally:
+        ctx.bot.services.accounts.network = original
+        await card.deactivate()

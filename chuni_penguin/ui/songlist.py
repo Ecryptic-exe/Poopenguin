@@ -6,8 +6,9 @@ from discord.ext.commands import Context
 from discord.utils import escape_markdown
 
 from chuni_penguin.database import Chart
+from chuni_penguin.services import chart_locator
 from chuni_penguin.types import Difficulty
-from chuni_penguin.utils import sdvxin_link, yt_search_link
+from chuni_penguin.utils import yt_search_link
 
 from ._pagination import FormatPageReturn, ListPageSource, PaginationView
 
@@ -24,10 +25,8 @@ class SonglistPageSource(ListPageSource[Chart]):
         songlist = ""
 
         for idx, chart in enumerate(page):
-            url = (
-                sdvxin_link(chart.sdvxin_chart_view)
-                if chart.sdvxin_chart_view is not None
-                else yt_search_link(chart.song.title, chart.difficulty)
+            url = chart_locator.chart_viewer_url(chart) or yt_search_link(
+                chart.song.title, chart.difficulty
             )
             songlist += f"{idx + start + 1}. {escape_markdown(chart.song.title)} [[{Difficulty(chart.difficulty)} {chart.const or chart.level}]]({url})\n"
 

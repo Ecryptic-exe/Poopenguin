@@ -1,13 +1,15 @@
 # ruff: noqa: RUF001
 """Same-message song selection and a separate owner-only alias confirmation."""
 
+from contextlib import suppress
+
 import discord
 from discord.ext import commands
 
 from chuni_penguin.services.song_discovery import SongDiscoveryService, search_key
 from chuni_penguin.types import Difficulty
 from chuni_penguin.ui.owner_view import bind_owner_view, edit_view_message
-from chuni_penguin.utils.chunithm_i18n import ui_text
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
 from ._base import PenguinView
 from .dismiss import CloseView, dismiss_message
@@ -16,22 +18,16 @@ from .song_labels import record_label
 
 def candidate_description(candidate, ctx=None):
     song = candidate.song
-    detail = f"{record_label(song, song.charts, ctx=ctx)} · {song.artist}"
+    detail = (
+        f"#{song.id} · {song.artist[:36]} · {record_label(song, song.charts, ctx=ctx)}"
+    )
     if candidate.variants:
         detail += ui_text(ctx, " · 另有 {0} 個版本", len(candidate.variants))
-    return detail
+    return detail[:100]
 
 
 class SongCandidateSelect(discord.ui.Select):
     def __init__(self, result, ctx=None):
-        descriptions = [
-            candidate_description(candidate, ctx)
-            for candidate in result.candidates[:25]
-        ]
-        keys = [
-            (candidate.song.title, description)
-            for candidate, description in zip(result.candidates, descriptions)
-        ]
         super().__init__(
             placeholder=ui_text(ctx, "選擇你要找的歌曲"),
             row=0,
@@ -39,91 +35,87 @@ class SongCandidateSelect(discord.ui.Select):
                 discord.SelectOption(
                     label=c.song.title[:100],
                     value=str(index),
-                    description=(
-                        descriptions[index][:72]
-                        + ui_text(ctx, " · 編號 {0}", c.song.id)
-                        if keys.count(keys[index]) > 1
-                        else descriptions[index]
-                    )[:100],
+                    description=candidate_description(c, ctx),
                 )
                 for index, c in enumerate(result.candidates[:25])
             ],
         )
 
     async def callback(self, interaction):
+        if len(self.values) != 1 or self.values[0] not in {
+            o.value for o in self.options
+        }:
+            await interaction.response.send_message(
+                ui_text(self.view.ctx, "搜尋結果已更新，請使用目前的歌曲面板。"),
+                ephemeral=True,
+            )
+            return
         await self.view.open_candidate(interaction, int(self.values[0]))
 
 
 class SongSearchView(PenguinView):
     _panel_own_navigation = True
+    _standalone_ui = True
 
-    def __init__(self, ctx, result, *, tab="overview"):
+    def __init__(self, ctx, result, *, tab="overview", query=None):
         super().__init__(ctx, timeout=600)
         self.result, self.tab = result, tab
         self._opening = False
-        self.remove_item(self.first)
-        self.remove_item(self.retry)
-        self.add_item(SongCandidateSelect(result, ctx))
-        self.add_item(SongSearchActionSelect(ctx))
-        from .dismiss import ensure_close
-
-        ensure_close(self, ctx.author.id, ctx=ctx)
+        self.query = result.query if query is None else query
+        self.retry.label = ui_text(ctx, "重新輸入")
+        if result.candidates:
+            self.add_item(SongCandidateSelect(result, ctx))
 
     async def _before_start(self, **kwargs):
         from .panel import session_for
 
         session_for(self.ctx).active_view = self
-        descriptions = [
-            ui_text(
-                self.ctx, "搜尋：{0}", discord.utils.escape_markdown(self.result.query)
-            ),
-            ui_text(
-                self.ctx, "找到 {0} 個候選，請從下方選擇。", len(self.result.candidates)
-            ),
-        ]
-        for candidate in self.result.candidates[:10]:
-            if candidate.variants:
-                descriptions.append(
-                    ui_text(
-                        self.ctx,
-                        "**{0}** 可切換：",
-                        discord.utils.escape_markdown(candidate.song.title),
-                    )
-                    + "；".join(
-                        discord.utils.escape_markdown(
-                            record_label(song, song.charts, ctx=self.ctx)
-                        )
-                        for song in candidate.variants
-                    )
-                )
-        description = "\n\n".join(descriptions)
         return {
-            "content": None,
-            "embed": discord.Embed(
-                title=ui_text(self.ctx, "你要找的是哪一首？"),
-                description=description[:4000],
-            ),
+            "content": ui_text(
+                self.ctx, "搜尋：{0}", discord.utils.escape_markdown(self.query)
+            )
+            if self.result.candidates
+            else ui_text(self.ctx, "找不到這首歌。"),
+            "embeds": [],
+            "files": [],
         }
 
     async def open_candidate(self, interaction, index):
-        from .panel import component_context, defer_panel
+        from .panel import component_context, defer_panel, sensitive_context
 
-        if self._opening or not 0 <= index < len(self.result.candidates):
+        if not await self.interaction_check(interaction):
+            return
+        if self._opening or not 0 <= index < min(25, len(self.result.candidates)):
             await interaction.response.send_message(
                 ui_text(self.ctx, "正在開啟歌曲，請稍候。"), ephemeral=True
             )
             return
         self._opening = True
         try:
-            updated = component_context(self.ctx, interaction)
+            context = sensitive_context if self.tab == "scores" else component_context
+            updated = context(self.ctx, interaction)
             await defer_panel(updated, interaction)
+            if not self._current():
+                return
             await open_song_candidate(updated, self.result, index, tab=self.tab)
-            self.stop()
+            if updated.panel_session is self.ctx.panel_session:
+                self.stop()
         finally:
             self._opening = False
 
+    def _current(self):
+        from .panel import session_for
+
+        session = session_for(self.ctx)
+        return (
+            not self.is_finished()
+            and not session.closed
+            and not getattr(self, "_panel_inactive", False)
+            and (self.message is None or session.active_view is self)
+        )
+
     async def interaction_check(self, interaction):
-        if getattr(self, "_panel_inactive", False):
+        if not self._current():
             await interaction.response.send_message(
                 ui_text(self.ctx, "搜尋結果已更新，請使用目前的歌曲面板。"),
                 ephemeral=True,
@@ -131,38 +123,31 @@ class SongSearchView(PenguinView):
             return False
         return await super().interaction_check(interaction)
 
-    @discord.ui.button(label="就是第一首", style=discord.ButtonStyle.primary, row=1)
-    async def first(self, interaction, button):
-        await self.open_candidate(interaction, 0)
-
     @discord.ui.button(label="重新輸入", row=1)
     async def retry(self, interaction, button):
-        from .panel import PanelModal
-
+        if not await self.interaction_check(interaction):
+            return
         await interaction.response.send_modal(
-            PanelModal(
-                self.ctx,
-                "score" if self.tab == "scores" else "chart",
-                ui_text(self.ctx, "重新搜尋歌曲"),
-                (("query", ui_text(self.ctx, "歌曲名稱或簡寫"), True),),
-            )
+            song_query_modal(self.ctx, self.tab, self.query)
         )
 
 
-class SongSearchActionSelect(discord.ui.Select):
-    def __init__(self, ctx=None):
-        super().__init__(
-            placeholder=ui_text(ctx, "重新搜尋"),
-            row=1,
-            options=[
-                discord.SelectOption(
-                    label=ui_text(ctx, "重新輸入曲名／簡寫"), value="retry"
-                )
-            ],
-        )
+def song_query_modal(ctx, tab, query: str | None):
+    from .panel import PanelModal
 
-    async def callback(self, interaction):
-        await self.view.retry.callback(interaction)
+    modal = PanelModal(
+        ctx,
+        "score" if tab == "scores" else "chart",
+        t(get_chunithm_language(ctx), "Another song", "查下一首")
+        if query is None
+        else ui_text(ctx, "重新搜尋歌曲"),
+        (("query", ui_text(ctx, "歌曲名稱或簡寫"), True),),
+        song_tab=tab,
+    )
+    field = modal.inputs["query"]
+    field.max_length = 100
+    field.default = query if query and len(query) <= 100 else None
+    return modal
 
 
 async def discover_song(
@@ -185,14 +170,20 @@ async def discover_song(
         excluded_song_ids=excluded_song_ids,
     )
     if not result.candidates:
-        return await show_panel(
-            ctx,
-            "score" if tab == "scores" else "chart",
-            description=ui_text(ctx, "沒有找到合適的歌曲，請換一個簡寫或輸入更多字。"),
-        )
-    if result.needs_choice:
+        mode = getattr(ctx, "_song_mode", None)
+        if mode not in ("direct", "browse"):
+            return await show_panel(
+                ctx,
+                "score" if tab == "scores" else "chart",
+                description=ui_text(
+                    ctx, "沒有找到合適的歌曲，請換一個簡寫或輸入更多字。"
+                ),
+            )
+    if not result.candidates or result.needs_choice:
         await retire_previous(ctx)
-        return await SongSearchView(ctx, result, tab=tab).start()
+        return await SongSearchView(ctx, result, tab=tab, query=query).start(
+            ephemeral=tab == "scores"
+        )
     return await open_song_candidate(ctx, result, 0, tab=tab)
 
 
@@ -201,7 +192,14 @@ async def open_song_candidate(ctx, result, index, *, tab="overview"):
     from .song_details import SongDetailsState, SongDetailsView
 
     candidate = result.candidates[index]
-    route = session_for(ctx).route
+    session = session_for(ctx)
+    route = session.route
+    prior = session.song_card.get("state") if session.song_card else None
+    analysis_source = (
+        prior.analysis_source
+        if prior and tab in ("rating", "rating_model")
+        else "mixed"
+    )
     await retire_previous(ctx)
     view = SongDetailsView(
         ctx,
@@ -228,17 +226,25 @@ async def open_song_candidate(ctx, result, index, *, tab="overview"):
     view.search_query = result.query
     view.state = SongDetailsState(
         tab=tab,
+        other_artists=tuple(
+            other.song.artist
+            for other in result.candidates[:25]
+            if other.song.id != candidate.song.id
+            and other.song.title == candidate.song.title
+        ),
         difficulty=route.difficulty,
         network="chunithm_net" if route.source == "net" else route.source,
+        analysis_source=analysis_source,
     )
     await view.start()
-    if candidate.method != "artist" and result.query != search_key(
-        candidate.song.title
+    if (
+        not getattr(ctx, "_song_mode", None)
+        and candidate.method not in ("artist", "id")
+        and result.query != search_key(candidate.song.title)
     ):
-        try:
+        # A private reminder must not replace a successful song result.
+        with suppress(discord.HTTPException):
             await offer_alias(ctx, result.query, candidate.song)
-        except discord.HTTPException:
-            pass  # The optional private reminder must not replace a successful song result.
     return view
 
 

@@ -35,15 +35,6 @@ def add_custom_justice_fields(
         value="\n".join(lines),
         inline=False,
     )
-    embed.add_field(
-        name=t(language, "Convention", "計算方式"),
-        value=t(
-            language,
-            "Keep the original MISS allowance where possible, then maximize ATTACK. 99AJ requires no ATTACK or MISS.",
-            "盡量保留原本的 MISS 配額，再取最大 ATTACK。99AJ 不允許 ATTACK 或 MISS。",
-        ),
-        inline=False,
-    )
 
 
 class CustomJusticeModal(discord.ui.Modal):
@@ -79,8 +70,8 @@ class CustomJusticeModal(discord.ui.Modal):
             await interaction.response.send_message(
                 t(
                     self.language,
-                    "This card changed or expired. Open Custom JUSTICE again on the current chart.",
-                    "資訊卡已變更或逾時。請在目前的譜面重新開啟自訂 JUSTICE。",
+                    "Reopen Custom JUSTICE.",
+                    "請重新開啟自訂 JUSTICE。",
                 ),
                 ephemeral=True,
             )

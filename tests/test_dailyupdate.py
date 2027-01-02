@@ -20,7 +20,7 @@ from chuni_penguin.adapters.errors import (
     MaintenanceError,
     NetworkError,
 )
-from chuni_penguin.cogs.chunithm.dailyupdate import AUTO_FETCH_TIME, DailyUpdateCog
+from chuni_penguin.cogs.chunithm.dailyupdate import DailyUpdateCog
 from chuni_penguin.config import Config, use_config
 from chuni_penguin.renderers.dailyupdate import PAGE_SIZE, render_dailyupdate
 from chuni_penguin.services.accounts import AccountService
@@ -103,6 +103,7 @@ def make_cog(tmp_path):
         return SimpleNamespace(cookie=cookies[user_id])
 
     accounts = SimpleNamespace(
+        user_locks=defaultdict(asyncio.Lock),
         database=SimpleNamespace(
             cookies=SimpleNamespace(get_by_discord_id=AsyncMock(side_effect=get_cookie))
         )
@@ -114,7 +115,6 @@ def make_cog(tmp_path):
     )
     cog = DailyUpdateCog(bot)
     cog.store = SnapshotStore(tmp_path)
-    cog._session_users = AsyncMock(return_value=[123])
     return cog, cookies
 
 
@@ -259,7 +259,7 @@ def test_failed_atomic_replace_keeps_original_history(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_auto_baseline_then_no_changes_one_song_and_two_cumulative_songs(
+async def test_manual_baseline_then_no_changes_one_song_and_two_cumulative_songs(
     tmp_path, monkeypatch, clock
 ):
     cog, _ = make_cog(tmp_path)
@@ -270,7 +270,7 @@ async def test_auto_baseline_then_no_changes_one_song_and_two_cumulative_songs(
     monkeypatch.setattr("chuni_penguin.cogs.chunithm.dailyupdate.fetch_snapshot", fetch)
     views = mock_views(monkeypatch)
     clock(baseline.captured_at)
-    await cog.auto_fetch()
+    await cog.dailyupdate.callback(cog, context())
     ctx = context()
     await cog.dailyupdate.callback(cog, ctx)
     assert ctx.respond_or_edit.call_args.args == (
@@ -339,145 +339,19 @@ async def test_fetch_failure_does_not_rewrite_snapshots_or_migrate_legacy(
 
 
 @pytest.mark.asyncio
-async def test_automatic_failure_isolated_and_login_change_allows_recovery(
-    tmp_path, monkeypatch, clock
-):
+async def test_expired_session_needs_new_login(tmp_path, monkeypatch):
     cog, cookies = make_cog(tmp_path)
-    cog._session_users = AsyncMock(return_value=[123, 456])
-    safe_log = AsyncMock()
-    monkeypatch.setattr(
-        "chuni_penguin.cogs.chunithm.dailyupdate.logger.awarning", safe_log
-    )
-    sleep = AsyncMock()
-    monkeypatch.setattr("chuni_penguin.cogs.chunithm.dailyupdate.asyncio.sleep", sleep)
-    fetch = AsyncMock(
-        side_effect=[AuthenticationError("DO-NOT-LOG-COOKIE"), snapshot()]
-    )
+    fetch = AsyncMock(side_effect=[AuthenticationError("private"), snapshot()])
     monkeypatch.setattr("chuni_penguin.cogs.chunithm.dailyupdate.fetch_snapshot", fetch)
-    await cog.auto_fetch()
-    assert "2026-10-28" in cog.store.load(456).windows
-    assert not (tmp_path / "123.json").exists()
-    assert "DO-NOT-LOG-COOKIE" not in repr(safe_log.call_args_list)
-    sleep.assert_awaited_once_with(3.0)
-    ctx = context()
-    await cog.dailyupdate.callback(cog, ctx)
-    assert "Run /login again" in ctx.respond_or_edit.call_args.args[0]
-    assert fetch.await_count == 2
+    for _ in range(2):
+        ctx = context()
+        await cog.dailyupdate.callback(cog, ctx)
+        assert "Run /login again" in ctx.respond_or_edit.call_args.args[0]
+    assert fetch.await_count == 1
     cookies[123] = "new-login-cookie"
-    fetch.side_effect = None
-    fetch.return_value = snapshot(hour=17, minute=32)
-    ctx = context()
-    await cog.dailyupdate.callback(cog, ctx)
-    assert "Tracking starts now" in ctx.respond_or_edit.call_args.args[0]
+    await cog.dailyupdate.callback(cog, context())
+    assert fetch.await_count == 2
     assert not cog.store._session_path(123).exists()
-
-
-@pytest.mark.asyncio
-async def test_network_failure_before_first_capture_uses_first_manual_success(
-    tmp_path, monkeypatch
-):
-    cog, _ = make_cog(tmp_path)
-    fetch = AsyncMock(side_effect=[MaintenanceError(), snapshot(hour=14, minute=50)])
-    monkeypatch.setattr("chuni_penguin.cogs.chunithm.dailyupdate.fetch_snapshot", fetch)
-    await cog.auto_fetch()
-    assert not (tmp_path / "123.json").exists()
-    ctx = context()
-    await cog.dailyupdate.callback(cog, ctx)
-    assert "Tracking starts now" in ctx.respond_or_edit.call_args.args[0]
-    assert cog.store.load(123).windows["2026-10-28"].baseline.captured_at.hour == 14
-
-
-@pytest.mark.asyncio
-async def test_existing_early_baseline_survives_0605_and_restart_skips_it(
-    tmp_path, monkeypatch
-):
-    cog, _ = make_cog(tmp_path)
-    early = snapshot(hour=5)
-    cog.store.save(123, History(), early)
-    fetch = AsyncMock(return_value=snapshot(score=1_009_000))
-    monkeypatch.setattr("chuni_penguin.cogs.chunithm.dailyupdate.fetch_snapshot", fetch)
-    await cog.auto_fetch()
-    saved = cog.store.load(123).windows["2026-10-28"]
-    assert saved.baseline == early
-    assert saved.latest.charts["1:MAS"].score == 1_009_000
-    await cog._fetch_accounts(only_missing=True)
-    fetch.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "moment,due",
-    [
-        (datetime(2026, 10, 28, 6, 4, tzinfo=HK), False),
-        (datetime(2026, 10, 28, 6, 5, tzinfo=HK), True),
-        (NOW, True),
-        (datetime(2026, 10, 29, 2, 0, tzinfo=HK), True),
-        (datetime(2026, 10, 29, 5, 0, tzinfo=HK), False),
-    ],
-)
-async def test_restart_compensation_uses_current_day_window(
-    tmp_path, clock, moment, due
-):
-    clock(moment)
-    cog, _ = make_cog(tmp_path)
-    cog._fetch_accounts = AsyncMock()
-    await cog.before_auto_fetch()
-    cog.bot.wait_until_ready.assert_awaited_once()
-    if due:
-        cog._fetch_accounts.assert_awaited_once_with(only_missing=True)
-    else:
-        cog._fetch_accounts.assert_not_awaited()
-    assert cog.auto_fetch.time == [AUTO_FETCH_TIME]
-    assert AUTO_FETCH_TIME.tzinfo is HK
-
-
-@pytest.mark.asyncio
-async def test_next_day_builds_new_baseline_and_batch_cannot_cross_into_new_window(
-    tmp_path, monkeypatch, clock
-):
-    cog, _ = make_cog(tmp_path)
-    cog.store.save(123, History(), snapshot())
-    tomorrow = snapshot(29)
-    clock(tomorrow.captured_at)
-    fetch = AsyncMock(return_value=tomorrow)
-    monkeypatch.setattr("chuni_penguin.cogs.chunithm.dailyupdate.fetch_snapshot", fetch)
-    await cog.auto_fetch()
-    assert cog.store.load(123).windows["2026-10-29"].baseline == tomorrow
-    next_window = window_start(tomorrow.captured_at)
-    crossed = snapshot(30, hour=4, minute=1)
-    fetch.return_value = crossed
-    original = (tmp_path / "123.json").read_bytes()
-    await cog._capture(123, 123, expected_window=next_window)
-    assert (tmp_path / "123.json").read_bytes() == original
-
-
-@pytest.mark.asyncio
-async def test_manual_and_automatic_fetches_share_per_user_lock(tmp_path, monkeypatch):
-    cog, _ = make_cog(tmp_path)
-    started, release = asyncio.Event(), asyncio.Event()
-    calls = []
-
-    async def fetch(accounts, ctx):
-        calls.append(ctx)
-        if len(calls) == 1:
-            started.set()
-            await release.wait()
-            return snapshot()
-        return snapshot(hour=17, minute=32, score=1_009_000)
-
-    monkeypatch.setattr("chuni_penguin.cogs.chunithm.dailyupdate.fetch_snapshot", fetch)
-    views = mock_views(monkeypatch)
-    automatic = asyncio.create_task(cog._fetch_accounts())
-    await started.wait()
-    manual = asyncio.create_task(cog.dailyupdate.callback(cog, context()))
-    await asyncio.sleep(0)
-    assert len(calls) == 1
-    release.set()
-    await asyncio.gather(automatic, manual)
-    saved = cog.store.load(123).windows["2026-10-28"]
-    assert saved.baseline == snapshot()
-    assert len(changed_charts(saved.baseline, saved.latest)) == 1
-    views.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -502,20 +376,20 @@ async def test_historical_command_reads_saved_pair_without_network_or_writes(
 
 
 @pytest.mark.asyncio
-async def test_cog_unload_cancels_before_ready_task(tmp_path):
+async def test_loading_online_does_not_schedule_captures(tmp_path, monkeypatch):
     cog, _ = make_cog(tmp_path)
     cog.bot.offline = False
-    ready = asyncio.Event()
-    cog.bot.wait_until_ready = ready.wait
+    fetch = AsyncMock()
+    monkeypatch.setattr("chuni_penguin.cogs.chunithm.dailyupdate.fetch_snapshot", fetch)
     await cog.cog_load()
-    assert cog.auto_fetch.is_running()
+    assert not hasattr(cog, "auto_fetch")
     await cog.cog_unload()
-    assert cog.auto_fetch.get_task().done()
+    fetch.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_account_service_accepts_background_owner_id_with_reader_tracking():
-    record = SimpleNamespace(cookie="synthetic-cookie")
+async def test_account_service_requires_foreground_owner_with_reader_tracking():
+    record = SimpleNamespace(cookie="#LWP-Cookies-2.0\nsynthetic-cookie")
     session = SimpleNamespace(
         execute=AsyncMock(
             return_value=SimpleNamespace(scalar_one_or_none=lambda: record)
@@ -540,52 +414,24 @@ async def test_account_service_accepts_background_owner_id_with_reader_tracking(
 
     @asynccontextmanager
     async def network(user_id, cookie):
-        assert (user_id, cookie) == (123, "synthetic-cookie")
+        assert (user_id, cookie) == (123, record.cookie)
         yield client
 
     accounts.chunithm_net = network
-    async with accounts.network(123, chunithm_net=True) as connected:
+    ctx = SimpleNamespace(user=SimpleNamespace(id=123), interaction=None)
+    for caller, target, other in [(123, None, False), (ctx, 456, False), (ctx, None, True)]:
+        with pytest.raises(commands.CommandError):
+            async with accounts.network(caller, target, kamaitachi=other):
+                pytest.fail("accepted a non-owner or non-NET request")
+    async with accounts.network(ctx) as connected:
         assert connected is client and accounts.active_users[123] == 1
     assert accounts.active_users[123] == 0
-
-
-@pytest.mark.asyncio
-async def test_background_candidates_exclude_friend_code_only_accounts(tmp_path):
-    from chuni_penguin.application.offline import create_fixture_database
-    from chuni_penguin.database import Cookie
-    from chuni_penguin.services.database import DatabaseService
-
-    url = await create_fixture_database(tmp_path / "candidates.sqlite3")
-    database = DatabaseService(
-        Config.from_mapping({"bot": {"db_connection_string": url}})
-    )
-    await database.start()
-    try:
-        for user_id, cookie in (
-            (123, "synthetic-one"),
-            (456, "synthetic-two"),
-            (789, ""),
-        ):
-            await database.writer.add(
-                Cookie(
-                    discord_id=user_id,
-                    cookie=cookie,
-                    kamaitachi_token=None,
-                    is_contributor=False,
-                    is_supporter=False,
-                )
-            )
-        cog = DailyUpdateCog(
-            SimpleNamespace(
-                services=SimpleNamespace(accounts=SimpleNamespace(database=database)),
-                offline=True,
-            )
-        )
-        candidates = await cog._session_users()
-        assert {123, 456} <= set(candidates)
-        assert 789 not in candidates
-    finally:
-        await database.close()
+    record.kamaitachi_token = "synthetic"
+    for stale in ("", "#LWP-Cookies-2.0\n", "invalid"):
+        record.cookie = stale
+        with pytest.raises(commands.CommandError, match="login"):
+            async with accounts.network(ctx):
+                pytest.fail("invalid NET login accepted")
 
 
 @pytest.mark.asyncio

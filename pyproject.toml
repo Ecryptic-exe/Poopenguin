@@ -1,6 +1,6 @@
 [project]
 name = "chunithm-penguin-v2"
-version = "2026.4"
+version = "2027.1"
 description = "Privacy-focused CHUNITHM Penguin v2 Discord bot, reusing A, B and completed C capabilities"
 authors = [{ name = "beerpsi", email = "beerpsi@duck.com" }]
 dependencies = [

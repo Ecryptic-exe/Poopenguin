@@ -1,0 +1,66 @@
+{
+  "task": "single_song_published_rating_score_table",
+  "source_url": "https://db.chunirec.net/music/%E5%AE%BF%E6%98%9F%E5%AF%A9%E5%88%A4/c3303447de557bb2",
+  "requested_title": "宿星審判",
+  "difficulty": "ADVANCED",
+  "started_at": "2026-10-04T12:00:15.220062+08:00",
+  "fetches": [
+    {
+      "url": "https://db.chunirec.net/music/%E5%AE%BF%E6%98%9F%E5%AF%A9%E5%88%A4/c3303447de557bb2",
+      "final_url": "https://db.chunirec.net/music/%E5%AE%BF%E6%98%9F%E5%AF%A9%E5%88%A4/c3303447de557bb2",
+      "http_status": 200,
+      "retrieved_at": "2026-10-04T12:00:15.586742+08:00",
+      "content_type": "text/html; charset=UTF-8",
+      "raw_file": "source.html",
+      "sha256": "64dffd4f75498cb222823fa595c054df349fb46230f83e9b5bd0b94441aa5386"
+    },
+    {
+      "url": "https://db.chunirec.net/assets/js/music.js?v=2_50_0015",
+      "final_url": "https://db.chunirec.net/assets/js/music.js?v=2_50_0015",
+      "http_status": 200,
+      "retrieved_at": "2026-10-04T12:00:15.653219+08:00",
+      "content_type": "application/javascript; charset=utf-8",
+      "raw_file": "music.js",
+      "sha256": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    }
+  ],
+  "errors": [],
+  "llm_used": false,
+  "tag_pipeline_changed": false,
+  "statistics_generated_at": null,
+  "title": "宿星審判",
+  "chart": {
+    "difficulty_code": "ADV",
+    "level": "9+",
+    "const": "9.5",
+    "const_confirmed": true,
+    "notes": "1304",
+    "evidence_locator": "chart info row: ADV"
+  },
+  "statistic_label": "BEST 枠平均別平均スコア",
+  "statistics_locator": "#urec_pdx prefix A",
+  "statistics_text_range": {
+    "start": 2959,
+    "end": 5954
+  },
+  "total_players": 2002,
+  "rank_csv_file": "rating_rank_counts.csv",
+  "rank_csv_rows": 29,
+  "rank_csv_sha256": "addae8e96b0a0e1c79d2efffbbdf0090dcc7ed5401d14bcd6c4a3801155e8478",
+  "status": "complete",
+  "completed_at": "2026-10-04T12:00:15.716718+08:00",
+  "rows": 28,
+  "csv_file": "rating_score_table.csv",
+  "csv_sha256": "f1b6d2523a538e986de05bade6316f2da9a72920520ccac482ae17e119b75c8b",
+  "csv_roundtrip_valid": true,
+  "missing_scores": 0,
+  "interpretation": "Published BEST-slot-average groups versus mean score on this chart; not a score-to-chart-rating formula.",
+  "derivation": {
+    "mode": "offline_reparse",
+    "source_folder": "c3303447de557bb2_MAS",
+    "source_manifest_sha256": "9c8811dd3dad352f4f9044c692070fc88c66630a6b4480141de0d665ba4bd016",
+    "parsed_at": "2026-12-28T00:54:12.261150+08:00",
+    "source_fetches": 0,
+    "notes": "Original capture metadata and bytes retained. The archived HTML statistics for this difficulty were parsed locally."
+  }
+}

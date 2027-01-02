@@ -280,7 +280,16 @@ def test_legacy_imports_are_identity_aliases_and_extensions_resolve_old_keys(
         "poopenguin.feed_cog",
         "poopenguin.ai_cog",
     }
-    assert all(not spec.default_enabled for spec in specs if spec.optional)
+    assert {spec.key for spec in specs if spec.optional and spec.default_enabled} == {
+        "poopenguin.scripture_cog", "poopenguin.messages_cog"
+    }
+    for excluded, remaining in (
+        ("chuni_penguin.legacy_b.messages_cog", "poopenguin.scripture_cog"),
+        ("poopenguin.scripture_cog", "poopenguin.messages_cog"),
+    ):
+        configured = manager.selected_specs(enabled=set(), disabled={excluded})
+        assert manager.resolve(excluded) not in configured
+        assert manager.resolve(remaining) in configured
     assert all(spec.default_enabled for spec in specs if not spec.optional)
 
     selected = manager.selected_specs(
@@ -447,13 +456,13 @@ async def test_general_random_pick_and_rng_behaviors(monkeypatch):
     await general_cog.GeneralCog.pick.callback(
         cog, ctx, choices='"New York" "Los Angeles"'
     )
-    assert "Los Angeles" in ctx.sent[-1]["content"]
+    assert ctx.sent[-1]["content"] == "Los Angeles"
 
     monkeypatch.setattr(general_cog.random, "randint", lambda low, high: low)
     await general_cog.GeneralCog.rng.callback(
         cog, ctx, min_val="5", max_val="9", type="int"
     )
-    assert "5" in ctx.sent[-1]["content"]
+    assert ctx.sent[-1]["content"] == "5"
     await general_cog.GeneralCog.rng.callback(
         cog, ctx, min_val="5", max_val="4", type="int"
     )
@@ -461,7 +470,14 @@ async def test_general_random_pick_and_rng_behaviors(monkeypatch):
 
     monkeypatch.setattr(general_cog.random, "random", lambda: 0.99)
     await general_cog.GeneralCog.ask.callback(cog, ctx, question="will this work")
-    assert "very likely" in ctx.sent[-1]["content"]
+    assert "very likely" in ctx.sent[-1]["content"].lower()
+    assert "will this work" not in ctx.sent[-1]["content"]
+
+    await general_cog.GeneralCog.rcg.callback(cog, ctx)
+    color = ctx.sent[-1]["embed"]
+    assert color.title == "#000000"
+    assert color.description == "RGB (0, 0, 0)"
+    assert color.color.value == 0
 
 
 @pytest.mark.asyncio
@@ -544,6 +560,32 @@ async def test_gacha_target_pull_stats_reset_artwork_and_close_rebuild(
 
     await GachaCog.gacha_pool.callback(cog, ctx)
     assert "3-Star Roster" in [field.name for field in ctx.sent[-1]["embed"].fields]
+    assert not ctx.sent[-1]["embed"].footer.text
+
+    await GachaCog.gacha_pull.callback(cog, ctx)
+    menu = ctx.sent[-1]["view"]
+    multi = next(item for item in menu.children if getattr(item, "label", None) == "10x Pull")
+    click = _Interaction(11)
+    await multi.callback(click)
+    result = click.response.edit_message.await_args.kwargs
+    assert len(result["embeds"]) == 1
+    rows = result["embeds"][0].description.splitlines()
+    assert len(rows) == 10
+    assert all(f"{i}." in row and "★ One" in row for i, row in enumerate(rows, 1))
+    assert "10/200" in result["content"] and "Target" in result["content"]
+    assert cog.manager.get_user(11)["total_pulls"] == 10
+
+    cog.manager.set_image("Two", "https://assets.example/two.png")
+    rolls = iter([99, 5] + [99] * 8)
+    monkeypatch.setattr(gacha_manager.random, "uniform", lambda *_: next(rolls))
+    multi = next(item for item in menu.children if getattr(item, "label", None) == "10x Pull")
+    await multi.callback(click)
+    result = click.response.edit_message.await_args.kwargs
+    assert len(result["embeds"]) == 10
+    assert result["embeds"][1].thumbnail.url == "https://assets.example/two.png"
+    assert "★★ Two" in result["embeds"][1].description
+    assert cog.manager.get_user(11)["total_pulls"] == 20
+    menu.stop()
 
 
 @pytest.mark.asyncio
@@ -608,6 +650,45 @@ async def test_template_and_keyword_crud_guild_permissions_and_menu_ownership(
         other_admin = _Interaction(admin_ctx.author.id)
         assert not await menu.interaction_check(other_admin)
         assert other_admin.response.send_message.await_args.kwargs["ephemeral"] is True
+        menu.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("language", ["english", "chinese"])
+async def test_fun_search_only_shows_relevant_controls(language):
+    from chuni_penguin.cogs.poopenguin.copypasta_cog import (
+        CopypastaInfoMenu,
+        CopypastaMenu,
+    )
+    from chuni_penguin.cogs.poopenguin.keywords_cog import KeywordMenu, KeywordShowMenu
+
+    context = _Context()
+    click = _Interaction(context.author.id)
+    entries = {f"tag{i}": {"templates": ["Hello {text}"], "trigger_rate": 0} for i in range(6)}
+    for menu in (CopypastaMenu(context, entries, language), KeywordMenu(context, entries, language)):
+        pages = {menu.previous_button, menu.next_button, menu.jump_button}
+        assert "1/2" in menu.get_embed().footer.text
+        assert pages.issubset(menu.children)
+        assert menu.clear_button not in menu.children
+
+        for query in ("tag2", "missing"):
+            await menu.apply_search(click, query)
+            result = click.response.edit_message.await_args.kwargs
+            assert result["view"] is menu
+            assert set(menu.children) == {menu.search_button, menu.clear_button, menu.close_button}
+            assert not result["embed"].footer.text
+        await menu.clear_button.callback(click)
+        assert pages.issubset(menu.children)
+        assert menu.clear_button not in menu.children
+        await menu.next_button.callback(click)
+        assert "2/2" in click.response.edit_message.await_args.kwargs["embed"].footer.text
+        menu.stop()
+
+    pasta = CopypastaInfoMenu(context, None, "tag2", entries["tag2"], language)
+    keywords = KeywordShowMenu(context, "tag2", entries["tag2"], language)
+    for menu in (pasta, keywords):
+        assert menu.jump_button not in menu.children
+        assert not menu.get_embed().footer.text
         menu.stop()
 
 

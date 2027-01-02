@@ -12,11 +12,36 @@ from chuni_penguin.converters import CommandOrGroupConverter
 from chuni_penguin.database import CommandPermission, Denylist
 from chuni_penguin.database.guilds import (
     PrimaryPermissionTarget,
+    SecondaryPermissionTarget,
 )
-from chuni_penguin.ui.permissions import PermissionListView
+from chuni_penguin.ui.permissions import PermissionListView, rule_text
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language
+from chuni_penguin.utils.localization import t
 
 if TYPE_CHECKING:
     from chuni_penguin.bot import ChuniBot
+
+
+def _rule_result(
+    ctx: PenguinContext,
+    target: str | None,
+    command: commands.Command | commands.Cog | None,
+    *,
+    is_allowed: bool,
+) -> str:
+    if command is None:
+        kind = SecondaryPermissionTarget.all
+    elif isinstance(command, commands.Command):
+        kind = SecondaryPermissionTarget.command
+    else:
+        kind = SecondaryPermissionTarget.group
+    return rule_text(
+        get_chunithm_language(ctx),
+        target,
+        kind,
+        command.qualified_name if command else "",
+        is_allowed=is_allowed,
+    )
 
 
 class PermissionsCog(commands.Cog, name="Permissions"):
@@ -28,14 +53,7 @@ class PermissionsCog(commands.Cog, name="Permissions"):
     @commands.hybrid_group("permissions", aliases=["perms", "permission", "perm"])
     @commands.has_guild_permissions(manage_guild=True)
     async def permissions(self, ctx: PenguinContext):
-        """Enable or disable text commands for the server, or a role, channel or member.
-
-        This will also work with *most* slash commands, however for more precise control you should check out [dedicated slash command permissions](https://support-apps.discord.com/hc/en-us/articles/26501869403159-Command-Permissions), which also has the benefit that disallowed commands will not show up in users' command list.
-
-        The permission system works by going down the permission list (see `$PREFIXpermissions list`) and returning on the first rule that matches the current invocation (based on server, role, channel or member). Therefore, it is important that your permissions are ordered correctly (see `$PREFIXpermissions move`).
-
-        Members with the Manage Server permission can edit command permissions and are always able to run commands.
-        """
+        """Manage command permissions. The first matching rule applies."""
 
         await self.permissions_list.invoke(ctx)
 
@@ -47,7 +65,9 @@ class PermissionsCog(commands.Cog, name="Permissions"):
         perms = self.service.permission_cache.get(ctx.guild.id, [])
 
         if len(perms) <= 0:
-            await ctx.respond_or_edit("This server has no command permissions set up.")
+            await ctx.respond_or_edit(
+                t(get_chunithm_language(ctx), "No command rules.", "尚無指令規則。")
+            )
             return
 
         view = PermissionListView(ctx, perms)
@@ -61,11 +81,13 @@ class PermissionsCog(commands.Cog, name="Permissions"):
         """Move a permission from one position to another in the list."""
 
         if source == destination:
-            msg = "Cannot move a permission to the same position."
+            msg = t(get_chunithm_language(ctx), "Same position.", "位置相同。")
             raise commands.BadArgument(msg)
 
         if source < 1 or destination < 1:
-            msg = "Source or destination cannot be smaller than 1."
+            msg = t(
+                get_chunithm_language(ctx), "Positions start at 1.", "位置從 1 開始。"
+            )
             raise commands.BadArgument(msg)
 
         source_idx = source - 1
@@ -79,7 +101,11 @@ class PermissionsCog(commands.Cog, name="Permissions"):
             perm = (await session.execute(query)).scalar_one_or_none()
 
             if perm is None:
-                msg = f"There are no permissions at position {source}."
+                msg = t(
+                    get_chunithm_language(ctx),
+                    f"No rule at {source}.",
+                    f"第 {source} 條規則不存在。",
+                )
                 raise commands.BadArgument(msg)
 
             query = select(func.max(CommandPermission.index)).where(
@@ -88,7 +114,11 @@ class PermissionsCog(commands.Cog, name="Permissions"):
             max_index = (await session.execute(query)).scalar_one()
 
             if destination_idx > max_index:
-                msg = f"Cannot move permission to position {destination}, there are only {max_index + 1} permissions."
+                msg = t(
+                    get_chunithm_language(ctx),
+                    f"Last position is {max_index + 1}.",
+                    f"最後一條規則是第 {max_index + 1} 條。",
+                )
                 raise commands.BadArgument(msg)
 
             # Remove permission at source_idx, so everything behind it is shifted up
@@ -130,7 +160,11 @@ class PermissionsCog(commands.Cog, name="Permissions"):
             await self.service.load_permissions(ctx.guild.id)
 
         await ctx.respond_or_edit(
-            f"Moved permission at position {source} to position {destination}."
+            t(
+                get_chunithm_language(ctx),
+                f"Moved rule {source} → {destination}.",
+                f"已移動規則 {source} → {destination}。",
+            )
         )
 
     @permissions.command("delete", aliases=["remove", "rm", "del"])
@@ -139,7 +173,9 @@ class PermissionsCog(commands.Cog, name="Permissions"):
         """Deletes the permission at the given position."""
 
         if position < 1:
-            msg = "Position cannot be smaller than 1."
+            msg = t(
+                get_chunithm_language(ctx), "Positions start at 1.", "位置從 1 開始。"
+            )
             raise commands.BadArgument(msg)
 
         position_idx = position - 1
@@ -168,7 +204,13 @@ class PermissionsCog(commands.Cog, name="Permissions"):
             await self.bot.database.writer.execute_fn(transaction)
             await self.service.load_permissions(ctx.guild.id)
 
-        await ctx.respond_or_edit(f"Deleted permission at position {position}.")
+        await ctx.respond_or_edit(
+            t(
+                get_chunithm_language(ctx),
+                f"Deleted rule {position}.",
+                f"已刪除第 {position} 條規則。",
+            )
+        )
 
     @permissions.command("reset")
     @commands.has_guild_permissions(manage_guild=True)
@@ -182,7 +224,9 @@ class PermissionsCog(commands.Cog, name="Permissions"):
 
         self.service.permission_cache[ctx.guild.id] = []
 
-        await ctx.respond_or_edit("Permissions for this server have been reset.")
+        await ctx.respond_or_edit(
+            t(get_chunithm_language(ctx), "Command rules reset.", "已重設指令權限。")
+        )
 
     @permissions.command("server", aliases=["guild", "s", "g"])
     @commands.has_guild_permissions(manage_guild=True)
@@ -206,13 +250,8 @@ class PermissionsCog(commands.Cog, name="Permissions"):
                 is_allowed=is_allowed,
             )
 
-        enable_disable = "Enabled" if is_allowed else "Disabled"
-        command_group = (
-            "command" if isinstance(command_or_group, commands.Command) else "group"
-        )
-
         await ctx.respond_or_edit(
-            f"{enable_disable} the {command_group} `{command_or_group.qualified_name}` for this server."
+            _rule_result(ctx, None, command_or_group, is_allowed=is_allowed)
         )
 
     @permissions.command("serverall", aliases=["guildall", "sa", "ga"])
@@ -231,9 +270,7 @@ class PermissionsCog(commands.Cog, name="Permissions"):
                 is_allowed=is_allowed,
             )
 
-        enable_disable = "Enabled" if is_allowed else "Disabled"
-
-        await ctx.respond_or_edit(f"{enable_disable} all commands for this server.")
+        await ctx.respond_or_edit(_rule_result(ctx, None, None, is_allowed=is_allowed))
 
     @permissions.command("role", aliases=["r"])
     @commands.has_guild_permissions(manage_guild=True)
@@ -258,13 +295,8 @@ class PermissionsCog(commands.Cog, name="Permissions"):
                 is_allowed=is_allowed,
             )
 
-        enable_disable = "Enabled" if is_allowed else "Disabled"
-        command_group = (
-            "command" if isinstance(command_or_group, commands.Command) else "group"
-        )
-
         await ctx.respond_or_edit(
-            f"{enable_disable} the {command_group} `{command_or_group.qualified_name}` for the role {role.mention}."
+            _rule_result(ctx, role.mention, command_or_group, is_allowed=is_allowed)
         )
 
     @permissions.command("roleall", aliases=["ra"])
@@ -283,10 +315,8 @@ class PermissionsCog(commands.Cog, name="Permissions"):
                 is_allowed=is_allowed,
             )
 
-        enable_disable = "Enabled" if is_allowed else "Disabled"
-
         await ctx.respond_or_edit(
-            f"{enable_disable} all commands for the role {role.mention}."
+            _rule_result(ctx, role.mention, None, is_allowed=is_allowed)
         )
 
     @permissions.command("channel", aliases=["ch", "c"])
@@ -312,13 +342,8 @@ class PermissionsCog(commands.Cog, name="Permissions"):
                 is_allowed=is_allowed,
             )
 
-        enable_disable = "Enabled" if is_allowed else "Disabled"
-        command_group = (
-            "command" if isinstance(command_or_group, commands.Command) else "group"
-        )
-
         await ctx.respond_or_edit(
-            f"{enable_disable} the {command_group} `{command_or_group.qualified_name}` for the channel {channel.mention}."
+            _rule_result(ctx, channel.mention, command_or_group, is_allowed=is_allowed)
         )
 
     @permissions.command("channelall", aliases=["ca", "cha"])
@@ -341,10 +366,8 @@ class PermissionsCog(commands.Cog, name="Permissions"):
                 is_allowed=is_allowed,
             )
 
-        enable_disable = "Enabled" if is_allowed else "Disabled"
-
         await ctx.respond_or_edit(
-            f"{enable_disable} all commands for the channel {channel.mention}."
+            _rule_result(ctx, channel.mention, None, is_allowed=is_allowed)
         )
 
     @permissions.command("member", aliases=["user", "m", "u"])
@@ -370,13 +393,8 @@ class PermissionsCog(commands.Cog, name="Permissions"):
                 is_allowed=is_allowed,
             )
 
-        enable_disable = "Enabled" if is_allowed else "Disabled"
-        command_group = (
-            "command" if isinstance(command_or_group, commands.Command) else "group"
-        )
-
         await ctx.respond_or_edit(
-            f"{enable_disable} the {command_group} `{command_or_group.qualified_name}` for the member {member.mention}."
+            _rule_result(ctx, member.mention, command_or_group, is_allowed=is_allowed)
         )
 
     @permissions.command("memberall", aliases=["userall", "ma", "ua"])
@@ -399,10 +417,8 @@ class PermissionsCog(commands.Cog, name="Permissions"):
                 is_allowed=is_allowed,
             )
 
-        enable_disable = "Enabled" if is_allowed else "Disabled"
-
         await ctx.respond_or_edit(
-            f"{enable_disable} all commands for the member {member.mention}."
+            _rule_result(ctx, member.mention, None, is_allowed=is_allowed)
         )
 
     @commands.command("block")

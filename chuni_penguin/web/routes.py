@@ -23,12 +23,8 @@ from chuni_penguin.config import config
 from chuni_penguin.constants import ASSETS_DIR
 from chuni_penguin.database import Chart, Cookie, Song
 from chuni_penguin.logging import logger
-from chuni_penguin.utils import (
-    get_jacket_url,
-    json_loads,
-    sdvxin_link,
-    yt_search_link,
-)
+from chuni_penguin.services import chart_locator
+from chuni_penguin.utils import get_jacket_url, json_loads, yt_search_link
 
 if TYPE_CHECKING:
     from chuni_penguin.bot import ChuniBot
@@ -256,12 +252,20 @@ async def login(request: web.Request) -> web.Response:
 async def _get_songlist(bot: "ChuniBot"):
     async with bot.begin_db_read() as session:
         query = select(Song).options(
-            joinedload(Song.charts).joinedload(Chart.sdvxin_chart_view),
+            joinedload(Song.charts).options(
+                joinedload(Chart.song), joinedload(Chart.sdvxin_chart_view)
+            ),
             joinedload(Song.aliases),
         )
-        songs = (await session.execute(query)).scalars().unique()
+        songs = (await session.execute(query)).scalars().unique().all()
 
-    return datetime.now(UTC).replace(microsecond=0), [
+    return datetime.now(UTC).replace(microsecond=0), await asyncio.to_thread(
+        _serialize_songlist, songs
+    )
+
+
+def _serialize_songlist(songs: Iterable[Song]):
+    return [
         {
             "id": song.id,
             "chunirec_id": song.chunirec_id,
@@ -289,11 +293,7 @@ async def _get_songlist(bot: "ChuniBot"):
                     "const": x.const,
                     "charter": x.charter,
                     "version": x.version,
-                    "sdvxin_url": (
-                        sdvxin_link(x.sdvxin_chart_view)
-                        if x.sdvxin_chart_view is not None
-                        else None
-                    ),
+                    "sdvxin_url": chart_locator.chart_viewer_url(x),
                     "available": x.available,
                     "notecounts": {
                         "total": x.maxcombo,

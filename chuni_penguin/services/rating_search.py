@@ -1,7 +1,7 @@
 """Project C's BM25 index over one explicitly selected, pinned source catalog."""
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from chuni_penguin.providers.models import (
     CatalogRequest,
@@ -11,6 +11,10 @@ from chuni_penguin.providers.models import (
 )
 from chuni_penguin.providers.registry import ProviderRegistry
 from chuni_penguin.services.rating_runtime import RatingRuntime, RatingUnavailable
+from chuni_penguin.services.song_id import explicit_song_id, local_song_id
+
+if TYPE_CHECKING:
+    from vendor.rating_bot.ratingbot.catalog import Catalog
 
 DIFFICULTIES = ("BASIC", "ADVANCED", "EXPERT", "MASTER", "ULTIMA")
 DIFF_CODES = dict(zip(("BAS", "ADV", "EXP", "MAS", "ULT"), DIFFICULTIES, strict=True))
@@ -130,3 +134,28 @@ class RatingSearchService:
             msg = "The selected source chart is missing or ambiguous."
             raise RatingUnavailable(msg)
         return matches[0]
+
+
+def rating_matches(
+    index: "Catalog | RatingSearchService",
+    query: str,
+    difficulty: str | None = None,
+    *,
+    exact_only: bool = False,
+    limit: int = 25,
+):
+    """Only text queries may fall back to ranked candidates."""
+    identifier = explicit_song_id(query)
+    if identifier is not None:
+        # A pinned provider owns its ID strings, including any leading zeros.
+        if not isinstance(index, RatingSearchService):
+            song_id = local_song_id(identifier)
+            if song_id is None:
+                return []
+            identifier = str(song_id)
+        if not identifier:
+            return []
+        return index.exact_matches(f"id:{identifier}", difficulty)
+    if exact_only:
+        return index.exact_matches(query, difficulty)
+    return [row["song"] for row in index.search(query, difficulty, limit)]

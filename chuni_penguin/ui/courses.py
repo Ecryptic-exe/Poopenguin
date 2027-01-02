@@ -8,6 +8,7 @@ from discord.utils import MISSING, escape_markdown
 from chuni_penguin.config import config
 from chuni_penguin.constants import CURRENT_CHUNITHM_VERSION
 from chuni_penguin.database import Chart, Course
+from chuni_penguin.services import chart_locator
 from chuni_penguin.types import (
     ClearLamp,
     ComboLamp,
@@ -15,7 +16,7 @@ from chuni_penguin.types import (
     CourseRecord,
     Difficulty,
 )
-from chuni_penguin.utils import get_jacket_url, sdvxin_link, yt_search_link
+from chuni_penguin.utils import get_jacket_url, yt_search_link
 
 from ._base import PenguinLayoutView
 
@@ -112,8 +113,8 @@ def format_chart(chart: Chart):
 
     footer_parts: list[str] = []
 
-    if chart.sdvxin_chart_view is not None:
-        footer_parts.append(f"[sdvx.in]({sdvxin_link(chart.sdvxin_chart_view)})")
+    if viewer := chart_locator.chart_viewer_url(chart):
+        footer_parts.append(f"[sdvx.in]({viewer})")
 
     footer_parts.append(
         f"[Search on YouTube]({yt_search_link(chart.song.title, chart.difficulty)})"
@@ -237,12 +238,12 @@ class CourseViewSongsButton(discord.ui.Button):
                         f"[{difficulty} {chart.const or chart.level}]"
                     )
 
-                    if chart.sdvxin_chart_view is not None:
-                        displayed_difficulty = f"[{displayed_difficulty}]({sdvxin_link(chart.sdvxin_chart_view)})"
-                    else:
-                        displayed_difficulty = f"[{displayed_difficulty}]({yt_search_link(chart.song.title, str(difficulty))})"
-
-                    chart_list.append(f"▸ {chart.song.title} {displayed_difficulty}")
+                    url = chart_locator.chart_viewer_url(chart) or yt_search_link(
+                        chart.song.title, chart.difficulty
+                    )
+                    chart_list.append(
+                        f"▸ {chart.song.title} [{displayed_difficulty}]({url})"
+                    )
 
                 self.view.container.add_item(
                     discord.ui.Section(

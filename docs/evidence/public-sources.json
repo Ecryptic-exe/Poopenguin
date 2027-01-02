@@ -1,0 +1,19 @@
+{
+  "catalog": "20261224v1",
+  "catalog_files": 19,
+  "lib_historical_catalog": "20261022v3",
+  "lib_historical_files": 3,
+  "lib_old": 1701,
+  "lib_new": 1676,
+  "lib_added": 45,
+  "lib_historical_only": 70,
+  "lib_statistics": 2,
+  "rec_indexed": 22,
+  "rec_files": 154,
+  "rec_unique_aggregates": 48,
+  "rec_unindexed": {
+    "ADV": 11,
+    "BAS": 12,
+    "EXP": 3
+  }
+}

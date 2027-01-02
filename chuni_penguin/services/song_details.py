@@ -1,20 +1,21 @@
 import asyncio
-import json
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Coroutine, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Literal
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from chuni_penguin.adapters.chunithm_net import ChunithmNetAdapter
-from chuni_penguin.database import Chart, PlayerSource, Song
-from chuni_penguin.database import PersonalBest as DBPersonalBest
+from chuni_penguin.database import Chart, SdvxinChartView, Song
 from chuni_penguin.types import Difficulty, Leaderboard, PersonalBest
 
 from .card_cache import CardDataCache
-from .chart_view import fetch_chart_view
+from .chart_identity import resolve_chart
+from .chart_view import ChartLayers, fetch_chart_layers, fetch_chart_view
 
 if TYPE_CHECKING:
     from chuni_penguin.context import PenguinContext
@@ -26,6 +27,7 @@ NetworkChoice = Literal[
     "chunirec:jp2",
     "chunirec:jp",
     "chunilib:export",
+    "mixed",
 ]
 
 
@@ -41,12 +43,36 @@ class SongScores:
     reported_clear: frozenset[str] | None = None
     saved_at: datetime | None = None
     has_unmapped: bool = False
+    # Short difficulty -> (Chunilib, Chunirec), only for scores on both sites.
+    score_pairs: dict[str, tuple[int, int]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class SongLeaderboard:
     network: str
     leaderboard: Leaderboard
+
+
+def _bind_chart_views(charts: Sequence[Chart]) -> None:
+    """Project trusted views onto this card's detached rows without ORM writes."""
+    for chart in charts:
+        source = resolve_chart(chart).sdvx
+        view = None
+        if source.confirmed:
+            if chart.sdvxin_chart_view is not None:
+                continue
+            view = SdvxinChartView(
+                song_id=chart.song_id,
+                difficulty=chart.difficulty,
+                id=source.id,
+                end_index=source.end_index,
+            )
+        elif chart.sdvxin_chart_view is None:
+            continue
+        else:
+            # A rejected mapping must not turn into a recoverable gap on the next lookup.
+            vars(chart)["_rejected_sdvxin"] = source
+        set_committed_value(chart, "sdvxin_chart_view", view)
 
 
 class SongDetailsData(CardDataCache):
@@ -68,6 +94,7 @@ class SongDetailsData(CardDataCache):
                 )
                 charts = (await session.execute(stmt)).scalars().all()
 
+            await asyncio.to_thread(_bind_chart_views, charts)
             return tuple(sorted(charts, key=lambda c: Difficulty(c.difficulty).value))
 
         return await self._cached(("charts", song.id), load)
@@ -75,63 +102,25 @@ class SongDetailsData(CardDataCache):
     def cached_charts(self, song: Song) -> Sequence[Chart]:
         return self._cache.get(("charts", song.id), ())
 
-    async def scores(self, song: Song, network: NetworkChoice) -> SongScores:
-        async def load():
-            if ":" in network:
-                async with self.ctx.bot.begin_db_read() as session:
-                    rows = (
-                        await session.scalars(
-                            select(DBPersonalBest).where(
-                                DBPersonalBest.discord_id == self.ctx.author.id,
-                                DBPersonalBest.network == network,
-                                DBPersonalBest.song_id == song.id,
-                            )
-                        )
-                    ).all()
-                    snapshot = (
-                        await session.execute(
-                            select(PlayerSource.payload, PlayerSource.synced_at).where(
-                                PlayerSource.discord_id == self.ctx.author.id,
-                                PlayerSource.source == network,
-                            )
-                        )
-                    ).one_or_none()
-                if snapshot is None or not snapshot.payload:
-                    if not rows:
-                        raise MissingScoreSnapshot
-                    payload = {}
-                else:
-                    payload = await asyncio.to_thread(json.loads, snapshot.payload)
-                reported_clear = frozenset(
-                    item["diff"]
-                    for item in payload.get("records", ())
-                    if item.get("song_id") == song.id
-                    and type(item.get("is_clear")) is bool
-                )
-                records = [
-                    await self.ctx.bot.utils.convert_to_network_pb(row) for row in rows
-                ]
-                return SongScores(
-                    network,
-                    tuple(records),
-                    reported_clear,
-                    datetime.fromisoformat(snapshot.synced_at)
-                    if snapshot and snapshot.synced_at
-                    else None,
-                    bool(payload.get("unmapped")),
-                )
-            async with self.ctx.bot.chunithm_networks.network(
-                self.ctx,
-                self.ctx.author.id,
-                kamaitachi=network == "kamaitachi",
-                chunithm_net=network == "chunithm_net",
-            ) as client:
-                if isinstance(client, ChunithmNetAdapter):
-                    song.raise_if_not_available()
-                records = await client.get_personal_bests_on_song(song.id)
-                return SongScores(client.NAME, tuple(records))
+    async def scores(
+        self, song: Song, network: NetworkChoice = "chunithm_net"
+    ) -> SongScores:
+        from .net_scores import song_scores
 
-        return await self._cached(("scores", song.id, network), load)
+        if self._closed:
+            msg = "This information card has expired."
+            raise RuntimeError(msg)
+        if network != "chunithm_net":
+            raise MissingScoreSnapshot
+        # Track this card's waiter for close(), never cache a result on the card.
+        task = asyncio.create_task(song_scores(self.ctx, song))
+        key = ("scores", task)
+        self._pending[key] = task
+        try:
+            async with asyncio.timeout(self.timeout):
+                return await task
+        finally:
+            self._pending.pop(key, None)
 
     async def leaderboard(
         self, chart: Chart, network: NetworkChoice
@@ -151,16 +140,38 @@ class SongDetailsData(CardDataCache):
             ("leaderboard", chart.song_id, chart.difficulty, network), load
         )
 
-    async def chart_image(self, chart: Chart, *, mirror: bool = False) -> bytes:
-        async def load():
-            image = await fetch_chart_view(
-                self.ctx.bot.caching_http_client, chart, mirror=mirror
-            )
-            try:
-                return image.getvalue()
-            finally:
-                image.close()
-
-        return await self._cached(
-            ("chart_image", chart.song_id, chart.difficulty, mirror), load
+    async def _chart_request[T](
+        self,
+        fetch: Callable[..., Coroutine[Any, Any, T]],
+        chart: Chart,
+        *,
+        mirror: bool,
+    ) -> T:
+        """Track only this card's waiter. The shared service owns image caching."""
+        if self._closed:
+            msg = "This information card has expired."
+            raise RuntimeError(msg)
+        task = asyncio.create_task(
+            fetch(self.ctx.bot.caching_http_client, chart, mirror=mirror)
         )
+        key = ("chart", task)
+        self._pending[key] = task
+        try:
+            async with asyncio.timeout(self.timeout):
+                return await task
+        finally:
+            self._pending.pop(key, None)
+
+    async def chart_image(self, chart: Chart, *, mirror: bool = False) -> bytes:
+        with await self._chart_request(fetch_chart_view, chart, mirror=mirror) as image:
+            return image.getvalue()
+
+    async def chart_layers(self, chart: Chart, *, mirror: bool = False) -> ChartLayers:
+        return await self._chart_request(fetch_chart_layers, chart, mirror=mirror)
+
+    @staticmethod
+    async def save_chart_layers(layers: ChartLayers, directory: Path) -> Path:
+        """Export the exact selected bytes on request, without another download."""
+        from .chart_archive import save_layers
+
+        return await asyncio.to_thread(save_layers, layers, directory)

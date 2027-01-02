@@ -28,7 +28,7 @@ from chuni_penguin.types import (
 from chuni_penguin.ui.account_state import partial_sync_notice
 from chuni_penguin.ui.b30n20 import B30N20View
 from chuni_penguin.ui.imported_b50 import imported_b50_pages
-from chuni_penguin.ui.panel import PanelMenu, PanelRoute, SourceSelect, session_for
+from chuni_penguin.ui.panel import PanelMenu, PanelRoute, session_for
 from chuni_penguin.ui.recent import RecentRecordsView
 from chuni_penguin.utils.formatting import card_jacket_url
 from tests.test_panels import assert_rows
@@ -75,12 +75,35 @@ def recent_view(scores):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("count", [0, 1, 50])
+async def test_recent_shortcut_is_private_and_keeps_the_full_list(count):
+    view, _, manager = recent_view([play(i) for i in range(count)])
+    view.ctx.respond_or_edit = AsyncMock()
+    await view.send_summary()
+    payload = view.ctx.respond_or_edit.await_args.kwargs
+    assert payload["ephemeral"] and not payload.get("view")
+    manager.__aexit__.assert_awaited_once()
+    assert view.is_finished()
+    if not count:
+        assert payload["embed"].description
+    else:
+        assert len(payload["embeds"]) == min(3, count)
+        assert "1,000,000" in payload["embeds"][0].description
+    if count > 3:
+        report = payload["files"][0]
+        lines = report.fp.read().decode().splitlines()
+        assert len(lines) == count and "1,000,049" in lines[-1]
+        report.close()
+
+
+@pytest.mark.asyncio
 async def test_empty_recent_closes_account_and_has_no_invalid_select():
     view, _, manager = recent_view([])
     payload = await view._before_start()
     embed = payload.get("embed")
     assert embed is not None and embed.description
-    assert "NET fixture" in embed.description and "no recent plays" in embed.description
+    assert "NET fixture" not in embed.description
+    assert embed.description == r"\*P\* · No recent plays."
     assert view.dropdown not in view.children
     await view.close_network()
     manager.__aexit__.assert_awaited_once()
@@ -116,16 +139,16 @@ async def test_old_detail_cannot_replace_next_credit_or_repeat_fetch(monkeypatch
     output = edit.await_args.kwargs
     assert (
         len(output["embeds"]) == 3
-        and "NET fixture" in output["content"]
+        and "NET fixture" not in output["content"]
         and r"\*P\*" in output["content"]
     )
     assert sum(map(len, output["embeds"])) <= 6000
     assert [o.value for o in view.dropdown.options] == ["2", "3", "4"]
     view.dropdown._values = ["3"]
     await view.dropdown.callback(interaction())
-    assert not view.back_to_plays.disabled
+    assert view.back_to_plays in view.children and not view.back_to_plays.disabled
     await view.back_to_plays.callback(interaction())
-    assert view.current_page == 1 and view.back_to_plays.disabled
+    assert view.current_page == 1 and view.back_to_plays not in view.children
     await view.close_network()
     manager.__aexit__.assert_awaited_once()
     view.stop()
@@ -176,11 +199,21 @@ def test_imported_b50_same_rating_order_snapshot_and_zero():
     )
     assert len(pages) == 10
     assert all(
-        "Source rating: 0" in (p.description or "")
-        and "chunirec:jp" in (p.footer.text or "")
+        "Rating 0" in (p.description or "")
+        and "chunirec:jp" not in (p.footer.text or "")
+        and "2026-01-01" in (p.footer.text or "")
         and len(p) <= 6000
         for p in pages
     )
+    direct = imported_b50_pages(
+        "chinese",
+        {"records": ranked[1:2], "rating": 0},
+        "chunirec:jp",
+        None,
+        direct=True,
+    )
+    assert direct[0].footer.text is None
+    assert direct[0].description.startswith("Rating 0")
     assert "1. 00" in (pages[0].description or "") and r"\*\*title\*\*" in (
         pages[0].description or ""
     )
@@ -221,14 +254,15 @@ async def test_native_partial_sync_reports_completed_work_and_preserves_last_suc
         await release.wait()
         return [1, 2, 3]
 
-    client = SimpleNamespace(
-        NAME="test source",
-        SUPPORTS_DETAILED_RECENT_SCORE=True,
-        get_recent_scores=recent,
-        get_minimal_profile=AsyncMock(),
-        get_detailed_recent_score=detail,
-        get_all_personal_bests=AsyncMock(side_effect=OSError("secret-url")),
-    )
+    class Adapter(ChunithmNetAdapter):
+        pass
+
+    client = object.__new__(Adapter)
+    client.discord_id = 11
+    client.get_recent_scores = recent
+    client.get_minimal_profile = AsyncMock()
+    client.get_detailed_recent_score = detail
+    client.get_all_personal_bests = AsyncMock(side_effect=OSError("secret-url"))
 
     @asynccontextmanager
     async def connection():
@@ -242,11 +276,13 @@ async def test_native_partial_sync_reports_completed_work_and_preserves_last_suc
     with pytest.raises(PartialScoreSync) as err:
         await task
     full = partial_sync_notice("english", err.value)
-    assert (
-        "Details completed for 1/3" in full
-        if fail_detail
-        else "Personal bests could not be fully retrieved" in full
-    )
+    assert "Sync incomplete" in full and "Previous data kept" in full
+    assert ("1/3" if fail_detail else "3 recent plays") in full
+    chinese = partial_sync_notice("chinese", err.value)
+    assert "同步未完成" in chinese and "保留" in chinese
+    assert ("1/3" if fail_detail else "3 筆") in chinese
+    assert "已同步" not in chinese
+    assert client.NAME not in full
     assert "secret-url" not in full
     assert client.get_all_personal_bests.await_count == (0 if fail_detail else 1)
     stored = await service.get(11, "net")
@@ -289,8 +325,18 @@ async def test_recent_detail_keeps_account_navigation_and_private_message(ctx):
     assert await view.interaction_check(click)
     await view.dropdown.callback(click)
     assert view.message is ctx.message and ctx.message.flags.ephemeral
-    assert not view.back_to_plays.disabled
-    assert any(isinstance(control, SourceSelect) for control in view.children)
+    assert view.back_to_plays in view.children and not view.back_to_plays.disabled
+    assert not any(
+        option.value in {"kamaitachi", "chunilib:export", "chunirec:jp2", "mixed"}
+        for control in view.children
+        for option in getattr(control, "options", ())
+    )
+    assert any(isinstance(control, PanelMenu) for control in view.children)
+    assert_rows(view)
+    await view.back_to_plays.callback(panel_interaction(ctx))
+    assert view.message is ctx.message and ctx.message.flags.ephemeral
+    assert len(ctx.message.payloads[-1]["embeds"]) == 3
+    assert view.dropdown in view.children and view.back_to_plays not in view.children
     assert any(isinstance(control, PanelMenu) for control in view.children)
     assert_rows(view)
     manager.__aexit__.assert_awaited_once()

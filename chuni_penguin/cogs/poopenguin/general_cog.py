@@ -22,8 +22,9 @@ import shlex
 import discord
 from discord.ext import commands
 
-from .config import load_settings
-from .i18n import t, get_guild_language
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language
+
+from .i18n import t
 
 
 class GeneralCog(commands.Cog, name="general"):
@@ -36,7 +37,7 @@ class GeneralCog(commands.Cog, name="general"):
         self.bot = bot
 
     def _lang(self, ctx):
-        return get_guild_language(load_settings(), ctx.guild.id)
+        return get_chunithm_language(ctx)
 
     @commands.hybrid_command(
         name="ask",
@@ -48,21 +49,13 @@ class GeneralCog(commands.Cog, name="general"):
         success_rate = random.random() * 100
 
         if success_rate >= 80:
-            response = t(language,
-                f"Regarding '{question}', it looks very likely to succeed!",
-                f"關於 '{question}'，看起來非常有可能成功！")
+            response = t(language, "Very likely!", "很有機會！")
         elif success_rate >= 50:
-            response = t(language,
-                f"For '{question}', there's a decent chance it could happen.",
-                f"對於 '{question}'，有不錯的機會可能會發生。")
+            response = t(language, "Probably.", "有機會。")
         elif success_rate >= 20:
-            response = t(language,
-                f"About '{question}', it's not very likely, but who knows?",
-                f"關於 '{question}'，不太可能，但誰知道呢？")
+            response = t(language, "Probably not.", "機會不大。")
         else:
-            response = t(language,
-                f"Sorry, for '{question}', it seems quite unlikely.",
-                f"抱歉，對於 '{question}'，看起來相當不可能。")
+            response = t(language, "Very unlikely.", "很難。")
 
         await ctx.send(response)
 
@@ -91,7 +84,7 @@ class GeneralCog(commands.Cog, name="general"):
             return
 
         choice = random.choice(choice_list)
-        await ctx.send(t(language, f"I picked: {choice}", f"我選擇了：{choice}"))
+        await ctx.send(choice)
 
     @commands.hybrid_command(
         name="rng",
@@ -126,23 +119,21 @@ class GeneralCog(commands.Cog, name="general"):
         else:
             result = round(random.uniform(min_num, max_num), 2)
 
-        await ctx.send(t(language, f"Random number: {result}", f"隨機數：{result}"))
+        await ctx.send(str(result))
 
     @commands.hybrid_command(
         name="rcg",
         description="Generates a random color in hexadecimal format with a preview.")
     async def rcg(self, ctx):
         """Generates a random color in hexadecimal format with a preview."""
-        language = self._lang(ctx)
         r, g, b = (random.randint(0, 255) for _ in range(3))
         color_hex = f"#{r:02x}{g:02x}{b:02x}".upper()
 
         embed = discord.Embed(
-            title=t(language, "Random Color", "隨機顏色"),
-            description=f"Hex: {color_hex}",
-            color=discord.Color.from_rgb(r, g, b)
+            title=color_hex,
+            description=f"RGB ({r}, {g}, {b})",
+            color=discord.Color.from_rgb(r, g, b),
         )
-        embed.add_field(name=t(language, "RGB", "RGB值"), value=f"({r}, {g}, {b})", inline=True)
         await ctx.send(embed=embed)
 
 

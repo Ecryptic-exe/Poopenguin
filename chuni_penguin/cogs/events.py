@@ -15,7 +15,7 @@ from chuni_penguin.privacy import private_command
 from chuni_penguin.utils.chunithm_i18n import ui_text
 
 STATUS_MESSAGES = (
-    "Open /menu or ping me to get started",
+    "Commands · /help",
     "Listening to Ice - Floor Of Lava",
     "ね、簡単でしょ？",
     "Contact natherox on Discord for support",

@@ -76,10 +76,10 @@ import discord
 from discord.ext import commands
 
 from chuni_penguin.ui.owner_view import bind_owner_view
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language
 
-from .config import load_settings
 from .gacha_manager import PITY_LIMIT, STARS, GachaError, GachaManager
-from .i18n import get_guild_language, t
+from .i18n import t
 
 # Discord caps a single message at 10 embeds total. Both the Record view
 # (one embed per owned character) and multi-pull results (one embed per
@@ -165,8 +165,7 @@ class GachaMenuView(discord.ui.View):
         if interaction.user.id != self.ctx.author.id:
             await interaction.response.send_message(
                 t(self.language,
-                  "This isn't your gacha menu - use `!gacha` to start your own.",
-                  "這不是你的抽獎選單 - 使用 `!gacha` 開始你自己的。"),
+                  "Only the player can use this menu.", "僅限本人操作。"),
                 ephemeral=True)
             return False
         return True
@@ -190,11 +189,11 @@ class GachaMenuView(discord.ui.View):
         multi = discord.ui.Button(style=discord.ButtonStyle.green,
             label=t(self.language, "10x Pull", "十連抽"), row=0)
         change_target = discord.ui.Button(style=discord.ButtonStyle.grey,
-            label=t(self.language, "🎯 Change Target", "🎯 更換目標"), row=1)
+            label=t(self.language, "Target", "更換目標"), row=1)
         record = discord.ui.Button(style=discord.ButtonStyle.grey,
-            label=t(self.language, "📖 Record", "📖 紀錄"), row=1)
+            label=t(self.language, "Record", "紀錄"), row=1)
         browse = discord.ui.Button(style=discord.ButtonStyle.grey,
-            label=t(self.language, "🖼️ Browse", "🖼️ 瀏覽"), row=1)
+            label=t(self.language, "Browse", "瀏覽"), row=1)
         single.callback = self._on_single
         multi.callback = self._on_multi
         change_target.callback = self._on_open_target
@@ -217,20 +216,22 @@ class GachaMenuView(discord.ui.View):
 
     def _build_target(self):
         self._reset_controls()
-        self.add_item(GachaTargetSelect(self))
+        if self.cog.manager.get_pool().get("three_star"):
+            self.add_item(GachaTargetSelect(self))
         clear = discord.ui.Button(style=discord.ButtonStyle.grey,
             label=t(self.language, "Clear Target", "取消設定"), row=1)
         back = discord.ui.Button(style=discord.ButtonStyle.grey,
             label=t(self.language, "◀ Back", "◀ 返回"), row=1)
         clear.callback = self._on_clear_target
         back.callback = self._on_back_to_main
-        self.add_item(clear)
+        if self.cog.manager.get_user_target(self.ctx.author.id):
+            self.add_item(clear)
         self.add_item(back)
 
     def _build_target_confirm(self):
         self._reset_controls()
         confirm = discord.ui.Button(style=discord.ButtonStyle.green,
-            label=t(self.language, "✅ Confirm", "✅ 確認"), row=0)
+            label=t(self.language, "Confirm", "確認"), row=0)
         cancel = discord.ui.Button(style=discord.ButtonStyle.grey,
             label=t(self.language, "Cancel", "取消"), row=0)
         confirm.callback = self._on_confirm_target
@@ -245,16 +246,19 @@ class GachaMenuView(discord.ui.View):
         next_btn = discord.ui.Button(style=discord.ButtonStyle.grey,
             label=t(self.language, "Next ▶", "下一個 ▶"), row=0)
         set_target = discord.ui.Button(style=discord.ButtonStyle.blurple,
-            label=t(self.language, "🎯 Set as Target", "🎯 設為目標"), row=1)
+            label=t(self.language, "Set as target", "設為目標"), row=1)
         back = discord.ui.Button(style=discord.ButtonStyle.grey,
             label=t(self.language, "◀ Back", "◀ 返回"), row=1)
         prev_btn.callback = self._on_browse_prev
         next_btn.callback = self._on_browse_next
         set_target.callback = self._on_browse_set_target
         back.callback = self._on_back_to_main
-        self.add_item(prev_btn)
-        self.add_item(next_btn)
-        self.add_item(set_target)
+        roster = self.cog.manager.get_pool().get("three_star", [])
+        if len(roster) > 1:
+            self.add_item(prev_btn)
+            self.add_item(next_btn)
+        if roster:
+            self.add_item(set_target)
         self.add_item(back)
 
     def _build_record(self, total_pages: int = 1):
@@ -468,9 +472,7 @@ class GachaResetConfirmView(discord.ui.View):
         return True
 
     async def _lock(self, interaction, content):
-        for item in self.children:
-            item.disabled = True
-        await interaction.response.edit_message(content=content, embed=None, view=self)
+        await interaction.response.edit_message(content=content, embed=None, view=None)
         self.stop()
 
     @discord.ui.button(style=discord.ButtonStyle.red)
@@ -500,7 +502,7 @@ class GachaTargetConfirmView(discord.ui.View):
         self.language = language
         self.character = character
 
-        self.confirm_button.label = t(language, "✅ Confirm", "✅ 確認")
+        self.confirm_button.label = t(language, "Confirm", "確認")
         self.cancel_button.label = t(language, "Cancel", "取消")
 
         bind_owner_view(self, ctx.author.id, ctx=ctx)
@@ -514,9 +516,7 @@ class GachaTargetConfirmView(discord.ui.View):
         return True
 
     async def _lock(self, interaction, content):
-        for item in self.children:
-            item.disabled = True
-        await interaction.response.edit_message(content=content, embed=None, view=self)
+        await interaction.response.edit_message(content=content, embed=None, view=None)
         self.stop()
 
     @discord.ui.button(style=discord.ButtonStyle.green)
@@ -577,8 +577,7 @@ class GachaRecordView(discord.ui.View):
     async def _check_owner(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.ctx.author.id:
             await interaction.response.send_message(
-                t(self.language, "This isn't your gacha menu - use `!gacha stats` to view your own.",
-                  "這不是你的抽獎選單 - 使用 `!gacha stats` 查看你自己的紀錄。"),
+                t(self.language, "Only the player can use this menu.", "僅限本人操作。"),
                 ephemeral=True)
             return False
         return True
@@ -615,7 +614,7 @@ class GachaCog(commands.Cog, name="gacha"):
         self.manager = GachaManager()
 
     def _lang(self, ctx):
-        return get_guild_language(load_settings(), ctx.guild.id)
+        return get_chunithm_language(ctx)
 
     # -- autocomplete -----------------------------------------------------
     async def _character_autocomplete(self, interaction: discord.Interaction, current: str):
@@ -644,24 +643,23 @@ class GachaCog(commands.Cog, name="gacha"):
             tag = " 🌟" if not result["forced"] else " 🌟✅"
         return f"{star} {character}{tag}"
 
+    @staticmethod
+    def _summary(language, user, target):
+        pulls = user["total_pulls"]
+        pity = f"{user['pity_counter']}/{PITY_LIMIT}"
+        return t(language,
+            f"Pulls **{pulls}** · Pity **{pity}** · Target **{target or 'None'}**",
+            f"總抽數 **{pulls}** · 保底 **{pity}** · 目標 **{target or '未設定'}**")
+
     def _build_single_result_embed(self, language, result, user_record, target):
         """Full-detail embed for a single pull: rarity/name line, total
         pulls / pity / target fields, and a thumbnail of the character if
         art is on file for them."""
         embed = discord.Embed(
-            title=t(language, "🎰 Gacha Results", "🎰 抽獎結果"),
-            description=self._format_pull_line(result),
+            title=self._format_pull_line(result),
+            description=self._summary(language, user_record, target),
             color=self._RARITY_COLOR[result["rarity"]],
         )
-        embed.add_field(name=t(language, "Total Pulls", "總抽數"),
-                         value=str(user_record["total_pulls"]), inline=True)
-        embed.add_field(name=t(language, "Pity", "保底計數"),
-                         value=f"{user_record['pity_counter']}/{PITY_LIMIT}", inline=True)
-        embed.add_field(name=t(language, "Your Target", "你的目標"),
-                         value=target or t(language, "None set", "未設定"), inline=True)
-        embed.set_footer(text=t(language,
-            "🌟 = your target character. Set your own with `!gacha target`.",
-            "🌟 = 你的目標角色。使用 `!gacha target` 設定屬於你自己的目標。"))
         if result["character"]:
             thumb = self.manager.get_thumbnail(result["character"])
             if thumb:
@@ -669,32 +667,15 @@ class GachaCog(commands.Cog, name="gacha"):
         return embed
 
     def _build_multi_result_embeds(self, language, results, user_record, target, page: int = 0):
-        """One small embed per pull instead of one big embed with a text
-        list - each gets its own thumbnail, same layout other gacha bots
-        use for pull results. Discord caps a message at
-        MAX_EMBEDS_PER_MESSAGE embeds, which conveniently matches a 10x
-        pull exactly - but this paginates so a larger pull size still
-        works. Returns (header_text, [embeds], total_pages) - the header
-        carries the summary stats (and page indicator, if paginated)
-        since they no longer fit as fields on any single per-card embed."""
+        """Keep pull order and group text-only results on one card."""
         total_pages = max(1, -(-len(results) // MAX_EMBEDS_PER_MESSAGE))
         page = max(0, min(page, total_pages - 1))
         page_results = results[page * MAX_EMBEDS_PER_MESSAGE:(page + 1) * MAX_EMBEDS_PER_MESSAGE]
         start_index = page * MAX_EMBEDS_PER_MESSAGE
 
-        page_note = t(language, f" (Page {page + 1}/{total_pages})", f"（第 {page + 1}/{total_pages} 頁）") \
-            if total_pages > 1 else ""
-        header = t(language,
-            f"🎰 **Gacha Results** - {len(results)} pulls{page_note}\n"
-            f"Total Pulls: **{user_record['total_pulls']}** ｜ "
-            f"Pity: **{user_record['pity_counter']}/{PITY_LIMIT}** ｜ "
-            f"Target: **{target or 'None set'}**\n"
-            f"-# 🌟 = your target character. Set your own with `!gacha target`.",
-            f"🎰 **抽獎結果** - {len(results)} 抽{page_note}\n"
-            f"總抽數：**{user_record['total_pulls']}** ｜ "
-            f"保底：**{user_record['pity_counter']}/{PITY_LIMIT}** ｜ "
-            f"目標：**{target or '未設定'}**\n"
-            f"-# 🌟 = 你的目標角色。使用 `!gacha target` 設定屬於你自己的目標。")
+        header = self._summary(language, user_record, target)
+        if total_pages > 1:
+            header += f" · {page + 1}/{total_pages}"
         embeds = []
         for i, r in enumerate(page_results, start=start_index + 1):
             embed = discord.Embed(
@@ -706,6 +687,10 @@ class GachaCog(commands.Cog, name="gacha"):
                 if thumb:
                     embed.set_thumbnail(url=thumb)
             embeds.append(embed)
+        if len(embeds) > 1 and not any(card.thumbnail.url for card in embeds):
+            rows = "\n".join(card.description for card in embeds)
+            if len(rows) <= 4096:
+                embeds = [discord.Embed(description=rows, color=discord.Color.gold())]
         return header, embeds, total_pages
 
     async def do_pull(self, interaction: discord.Interaction, view: "GachaMenuView", count: int):
@@ -739,91 +724,50 @@ class GachaCog(commands.Cog, name="gacha"):
         target = self.manager.effective_target(user_id)
         has_own_target = bool(self.manager.get_user_target(user_id))
 
-        embed = discord.Embed(
-            title=t(language, "🎰 Penguin Gacha", "🎰 企鵝轉蛋"),
-            description=t(language,
-                "Pulling is free! Choose Single Pull or 10x Pull below.",
-                "抽獎完全免費！在下方選擇單抽或十連抽。"),
+        progress = self.manager.get_user(user_id)["pity_counter"]
+        label = t(language, "Target", "目標") if has_own_target else t(language, "Default target", "預設目標")
+        goal = target or t(language, "None", "未設定")
+        pity = t(language, "Pity", "保底")
+        odds = f"★★★ {rates['three_star']}% · ★★ {rates['two_star']}% · ★ {rates['one_star']}%"
+        return discord.Embed(
+            title=t(language, "Free pulls", "免費抽卡"),
+            description=f"{label} **{goal}** · {pity} **{progress}/{PITY_LIMIT}**\n{odds}",
             color=discord.Color.gold(),
         )
-        embed.add_field(
-            name=t(language, "Rates", "機率"),
-            value=f"★★★ {rates['three_star']}%\n★★ {rates['two_star']}%\n★ {rates['one_star']}%",
-            inline=True)
-        target_label = t(language, "Your Target", "你的目標") if has_own_target else \
-            t(language, "Your Target (default)", "你的目標（預設）")
-        embed.add_field(
-            name=target_label,
-            value=target or t(language, "None set", "未設定"),
-            inline=True)
-        embed.add_field(
-            name=t(language, "Pity", "保底"),
-            value=t(language,
-                f"Guaranteed YOUR target within {PITY_LIMIT} pulls. Use 🎯 Change Target "
-                "below to pick your own. Changing a target doesn't reset your progress.",
-                f"{PITY_LIMIT} 抽內保底必得你自己的目標角色。使用下方的 🎯 更換目標 選擇專屬於"
-                "你的目標。更換目標不會重置你的保底計數。"),
-            inline=False)
-        return embed
 
     def _build_target_prompt_embed(self, language, user_id):
-        current = self.manager.get_user_target(user_id)
-        fallback = self.manager.get_featured()
-        embed = discord.Embed(
-            title=t(language, "🎯 Choose Your Target", "🎯 選擇你的目標"),
-            description=t(language,
-                "Pick a 3-star character from the dropdown below - pity works toward "
-                "whatever you set here, independent of everyone else.",
-                "從下方的下拉選單選擇一位三星角色 - 保底將以你在此設定的角色為目標，與其他"
-                "使用者互不影響。"),
+        current = self.manager.effective_target(user_id) or t(language, "None", "未設定")
+        if not self.manager.get_pool().get("three_star"):
+            return self._build_browse_embed(language, [], 0)
+        return discord.Embed(
+            title=t(language, f"Target · {current}", f"目前目標 · {current}"),
             color=discord.Color.purple(),
         )
-        embed.add_field(name=t(language, "Current Target", "目前的目標"),
-                         value=current or t(language, "None set", "未設定"), inline=True)
-        if not current and fallback:
-            embed.add_field(name=t(language, "Currently Defaulting To", "目前預設為"),
-                             value=fallback, inline=True)
-        return embed
 
     def _build_target_confirm_embed(self, language, character):
         embed = discord.Embed(
-            title=t(language, "🎯 Confirm Your Target", "🎯 確認你的目標"),
-            description=t(language,
-                f"Set your pity target to **{character}**?",
-                f"確定將保底目標設定為 **{character}** 嗎？"),
+            title=t(language, f"Set {character} as your target?", f"將 {character} 設為目標？"),
+            description=t(language, "Your pity count stays the same.", "保底進度會保留。"),
             color=discord.Color.purple(),
         )
         image = self.manager.get_image(character)
         if image:
             embed.set_image(url=image)
-        else:
-            embed.set_footer(text=t(language,
-                "No artwork on file for this character yet.",
-                "此角色尚未設定圖片。"))
         return embed
 
     def _build_browse_embed(self, language, roster, index):
         if not roster:
             return discord.Embed(
-                title=t(language, "🖼️ Browse Characters", "🖼️ 瀏覽角色"),
-                description=t(language, "The 3-star pool is empty.", "三星名單目前是空的。"),
+                description=t(language, "No 3-star characters.", "暫無三星角色。"),
                 color=discord.Color.purple())
 
         character = roster[index]
-        embed = discord.Embed(
-            title=f"★★★ {character}",
-            description=t(language,
-                f"Character {index + 1} of {len(roster)}",
-                f"第 {index + 1} 個，共 {len(roster)} 個"),
-            color=discord.Color.purple(),
-        )
+        embed = discord.Embed(title=f"★★★ {character}", color=discord.Color.purple())
+        if len(roster) > 1:
+            embed.set_footer(text=f"{index + 1}/{len(roster)}")
         image = self.manager.get_image(character)
         if image:
             embed.set_image(url=image)
-        else:
-            embed.set_footer(text=t(language,
-                "No artwork on file for this character yet.",
-                "此角色尚未設定圖片。"))
         return embed
 
     def _record_entries(self, member: discord.Member):
@@ -908,11 +852,7 @@ class GachaCog(commands.Cog, name="gacha"):
 
     def _build_delete_confirm_embed(self, language):
         return discord.Embed(
-            title=t(language, "⚠️ Delete Your Record?", "⚠️ 刪除你的紀錄？"),
-            description=t(language,
-                "This clears your total pulls, pity counter, target, and collection - "
-                "it cannot be undone.",
-                "這將清除你的總抽數、保底計數、目標與收藏 - 且無法復原。"),
+            title=t(language, "Delete your pulls, pity, target and collection?", "刪除抽卡紀錄、保底、目標與收藏？"),
             color=discord.Color.red(),
         )
 
@@ -948,22 +888,9 @@ class GachaCog(commands.Cog, name="gacha"):
 
         if character is None:
             current = self.manager.get_user_target(ctx.author.id)
-            if current:
-                await ctx.send(t(language,
-                    f"Your pity target is **{current}**. Use `!gacha target <name>` to "
-                    "change it, or `!gacha target clear` to unset.",
-                    f"你的保底目標是 **{current}**。使用 `!gacha target <角色>` 更改，或使用 "
-                    "`!gacha target clear` 取消設定。"))
-            else:
-                fallback = self.manager.get_featured()
-                await ctx.send(t(language,
-                    "You haven't set a personal target yet"
-                    + (f" - currently defaulting to the banner's **{fallback}**."
-                       if fallback else ".")
-                    + " Use `!gacha target <name>` to pick your own.",
-                    "你尚未設定個人目標"
-                    + (f" - 目前預設為轉蛋池的 **{fallback}**。" if fallback else "。")
-                    + " 使用 `!gacha target <角色>` 選擇屬於你自己的目標。"))
+            label = t(language, "Target", "保底目標") if current else t(language, "Default target", "預設目標")
+            target = current or self.manager.get_featured() or t(language, "None", "未設定")
+            await ctx.send(f"{label} · **{target}**")
             return
 
         if character.strip().lower() == "clear":
@@ -975,22 +902,11 @@ class GachaCog(commands.Cog, name="gacha"):
 
         if character not in self.manager.get_pool().get("three_star", []):
             await ctx.send(t(language,
-                f"'{character}' is not in the 3-star pool. Start typing to see suggestions.",
-                f"'{character}' 不在三星名單中。開始輸入即可看到建議選項。"))
+                f"'{character}' is not in the 3-star pool.",
+                f"'{character}' 不在三星名單中。"))
             return
 
-        image = self.manager.get_image(character)
-        embed = discord.Embed(
-            title=t(language, "🎯 Confirm Your Target", "🎯 確認你的目標"),
-            description=t(language,
-                f"Set your pity target to **{character}**? This is independent of "
-                "everyone else's target, and your existing pity progress is unaffected.",
-                f"確定將保底目標設定為 **{character}** 嗎？這與其他使用者的目標互不影響，"
-                "且不會影響你現有的保底計數。"),
-            color=discord.Color.purple(),
-        )
-        if image:
-            embed.set_image(url=image)
+        embed = self._build_target_confirm_embed(language, character)
         view = GachaTargetConfirmView(self, ctx, language, character)
         await ctx.send(embed=embed, view=view)
 
@@ -1019,11 +935,7 @@ class GachaCog(commands.Cog, name="gacha"):
         """Clears your own gacha pull history and collection."""
         language = self._lang(ctx)
         view = GachaResetConfirmView(self, ctx, language)
-        await ctx.send(t(language,
-            "Are you sure you want to reset your gacha record? This clears your total "
-            "pulls, pity counter, and collection - it cannot be undone.",
-            "你確定要重置你的抽獎紀錄嗎？這將清除你的總抽數、保底計數與收藏 - 且無法復原。"),
-            view=view)
+        await ctx.send(embed=self._build_delete_confirm_embed(language), view=view)
 
     @gacha.command(
         name="browse",
@@ -1052,22 +964,15 @@ class GachaCog(commands.Cog, name="gacha"):
             name=t(language, "Rates", "機率"),
             value=f"★★★ {rates['three_star']}%\n★★ {rates['two_star']}%\n★ {rates['one_star']}%",
             inline=False)
-        embed.add_field(name=t(language, "Default Target (定軌)", "預設目標（定軌）"),
-                         value=t(language,
-                             (pool.get("featured") or "-") +
-                             " - used only for users who haven't set `!gacha target` themselves",
-                             (pool.get("featured") or "-") +
-                             " - 僅適用於尚未使用 `!gacha target` 設定個人目標的使用者"),
-                         inline=False)
+        embed.add_field(name=t(language, "Default Target", "預設目標"),
+                        value=pool.get("featured") or t(language, "None", "未設定"),
+                        inline=False)
         embed.add_field(name=t(language, "3-Star Roster", "三星名單"),
                          value=("\n".join(pool["three_star"]) or "-")[:1024], inline=False)
         embed.add_field(name=t(language, "2-Star Roster", "二星名單"),
                          value=("\n".join(pool["two_star"]) or "-")[:1024], inline=False)
         embed.add_field(name=t(language, "1-Star Roster", "一星名單"),
                          value=("\n".join(pool["one_star"]) or "-")[:1024], inline=False)
-        embed.set_footer(text=t(language,
-            "Admins can hand-edit data/gacha_pool.json then run !gacha reload to apply it live.",
-            "管理員可直接編輯 data/gacha_pool.json，再執行 !gacha reload 即可即時套用變更。"))
         await ctx.send(embed=embed)
 
     @gacha.command(
@@ -1082,14 +987,11 @@ class GachaCog(commands.Cog, name="gacha"):
             self.manager.set_featured(character)
         except GachaError:
             await ctx.send(t(language,
-                f"'{character}' is not in the 3-star pool. Start typing to see suggestions.",
-                f"'{character}' 不在三星名單中。開始輸入即可看到建議選項。"))
+                f"'{character}' is not in the 3-star pool.",
+                f"'{character}' 不在三星名單中。"))
             return
         await ctx.send(t(language,
-            f"Default target set to **{character}**. This only affects users who haven't "
-            "set their own with `!gacha target`; existing pity progress is unaffected.",
-            f"預設目標已設為 **{character}**。這僅影響尚未使用 `!gacha target` 設定個人目標的"
-            "使用者；現有的保底計數不受影響。"))
+            f"Default target set to **{character}**.", f"預設目標已設為 **{character}**。"))
 
     @gacha_setfeatured.autocomplete("character")
     async def gacha_setfeatured_autocomplete(self, interaction: discord.Interaction, current: str):
@@ -1107,13 +1009,7 @@ class GachaCog(commands.Cog, name="gacha"):
         language = self._lang(ctx)
         self.manager.set_image(character, url)
         embed = discord.Embed(
-            title=t(language, "Image Set", "圖片已設定"),
-            description=t(language,
-                f"**{character}** will now show this as its full artwork. It's also used "
-                "as the thumbnail on pull results and the collection view unless a "
-                "separate thumbnail is set with `!gacha setthumbnail`.",
-                f"**{character}** 之後將以此作為完整圖片。除非使用 `!gacha setthumbnail` "
-                "另外設定縮圖，否則抽卡結果與收藏頁面也會使用此圖作為縮圖。"),
+            title=t(language, f"Image set · {character}", f"已設定圖片 · {character}"),
             color=discord.Color.green(),
         )
         embed.set_image(url=url)
@@ -1133,8 +1029,7 @@ class GachaCog(commands.Cog, name="gacha"):
         language = self._lang(ctx)
         self.manager.remove_image(character)
         await ctx.send(t(language,
-            f"Removed the image (if any) for **{character}**.",
-            f"已移除 **{character}** 的圖片（如果有的話）。"))
+            f"Image removed · {character}", f"已移除圖片 · {character}"))
 
     @gacha_removeimage.autocomplete("character")
     async def gacha_removeimage_autocomplete(self, interaction: discord.Interaction, current: str):
@@ -1152,13 +1047,7 @@ class GachaCog(commands.Cog, name="gacha"):
         language = self._lang(ctx)
         self.manager.set_thumbnail(character, url)
         embed = discord.Embed(
-            title=t(language, "Thumbnail Set", "縮圖已設定"),
-            description=t(language,
-                f"**{character}** will now show this smaller image on pull results and "
-                "the collection view instead of its full artwork. The full artwork "
-                "(browse/target-confirm) is unaffected.",
-                f"**{character}** 之後在抽卡結果與收藏頁面將顯示此較小的圖片，取代完整圖片。"
-                "瀏覽角色／確認目標時顯示的完整圖片不受影響。"),
+            title=t(language, f"Thumbnail set · {character}", f"已設定縮圖 · {character}"),
             color=discord.Color.green(),
         )
         embed.set_thumbnail(url=url)
@@ -1178,9 +1067,7 @@ class GachaCog(commands.Cog, name="gacha"):
         language = self._lang(ctx)
         self.manager.remove_thumbnail(character)
         await ctx.send(t(language,
-            f"Removed the separate thumbnail (if any) for **{character}**. "
-            "Pull results and the collection view will fall back to its full artwork.",
-            f"已移除 **{character}** 的獨立縮圖（如果有的話）。抽卡結果與收藏頁面將改用完整圖片。"))
+            f"Thumbnail removed · {character}", f"已移除縮圖 · {character}"))
 
     @gacha_removethumbnail.autocomplete("character")
     async def gacha_removethumbnail_autocomplete(self, interaction: discord.Interaction, current: str):
@@ -1196,8 +1083,8 @@ class GachaCog(commands.Cog, name="gacha"):
         language = self._lang(ctx)
         self.manager.reload_pool()
         await ctx.send(t(language,
-            "Gacha pool and character artwork reloaded from disk.",
-            "已從磁碟重新載入轉蛋池與角色圖片。"))
+            "Pool and artwork reloaded.",
+            "已重新載入卡池與圖片。"))
 
 
 async def setup(bot):

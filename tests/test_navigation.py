@@ -16,10 +16,9 @@ from chuni_penguin.ui.dismiss import ensure_close
 from chuni_penguin.ui.help_manual import HelpManualView, show_help_manual
 from chuni_penguin.ui.navigation import (
     HELP_ID,
-    MENU_ID,
-    add_back_button,
     main_menu_embed,
     menu_categories,
+    open_navigation,
     show_main_menu,
 )
 from chuni_penguin.ui.panel import session_for, show_panel
@@ -27,6 +26,7 @@ from tests.test_panels import Message, assert_rows, interaction
 from tests.test_panels import ctx as context_fixture
 
 ctx = context_fixture
+MENU_ID = "penguin:navigation:menu"
 
 
 def control(view, custom_id):
@@ -34,47 +34,106 @@ def control(view, custom_id):
 
 
 @pytest.mark.asyncio
-async def test_menu_is_one_hybrid_command_and_matches_prefix_output(ctx):
+async def test_menu_text_shortcut_and_help_stay_on_one_message(ctx):
     command = ctx.bot.get_command("menu")
-    assert isinstance(command, commands.HybridCommand)
-    assert ctx.bot.tree.get_command("menu") is command.app_command
+    assert isinstance(command, commands.Command)
+    assert ctx.bot.tree.get_command("menu") is None
+    ctx.interaction = None
     ctx.defer = AsyncMock()
     await command.callback(ctx)
-    prefix = ctx.message.payloads[-1]
-    ctx.interaction = None
-    await command.callback(ctx)
-    slash = ctx.message.payloads[-1]
-    assert prefix["embed"].to_dict() == slash["embed"].to_dict()
-    assert prefix["view"].to_components() == slash["view"].to_components()
-    assert prefix["view"].is_finished()
-    ctx.defer.assert_awaited()
+    main = session_for(ctx).active_view
+    assert "Poop Penguin" in ctx.message.payloads[-1]["embed"].title
+    ctx.defer.assert_awaited_once()
+    click = interaction(ctx)
+    await control(main, HELP_ID).callback(click)
+    manual = session_for(ctx).active_view
+    assert main.is_finished() and main._panel_inactive
+    assert isinstance(manual, HelpManualView)
+    assert session_for(ctx).message.id == 101
+    assert not any(item.custom_id == MENU_ID for item in manual.children)
+    assert ctx.new_private_messages == []
+    click.response.defer.assert_awaited_once_with(thinking=False, ephemeral=True)
+    click.followup.send.assert_not_awaited()
+    click.response.send_message.assert_not_awaited()
+    assert_rows(manual)
+    assert ctx.message.payloads[-1]["embed"].footer.text == "!help song"
+    manual.stop()
 
 
 @pytest.mark.asyncio
-async def test_help_menu_help_menu_replaces_views_on_one_message(ctx):
-    help_view = await show_help_manual(ctx)
-    assert isinstance(help_view, HelpManualView)
-    first = interaction(ctx)
-    await control(help_view, MENU_ID).callback(first)
-    main = session_for(ctx).active_view
-    assert help_view.is_finished() and help_view._panel_inactive
-    assert session_for(ctx).route.section == "home"
-    assert "Poop Penguin" in ctx.message.payloads[-1]["embed"].title
-    second = interaction(ctx)
-    await control(main, HELP_ID).callback(second)
-    manual = session_for(ctx).active_view
-    assert main.is_finished()
-    assert isinstance(manual, HelpManualView)
-    third = interaction(ctx)
-    await control(manual, MENU_ID).callback(third)
-    assert manual.is_finished() and session_for(ctx).route.section == "home"
-    assert session_for(ctx).message.id == 101
-    assert ctx.new_private_messages == []
-    for changed in (first, second, third):
-        changed.response.defer.assert_awaited_once_with(thinking=False, ephemeral=True)
-        changed.followup.send.assert_not_awaited()
-        changed.response.send_message.assert_not_awaited()
-    assert_rows(session_for(ctx).active_view)
+async def test_text_help_finds_the_slash_only_song_command(ctx):
+    ctx.interaction = None
+    command = ctx.bot.help_command.copy()
+    command.context = ctx
+    assert ctx.bot.get_command("song") is None
+    await command.command_callback(ctx, command="song")
+    page = ctx.message.payloads[-1]
+    assert page["embed"].title == "/song [query]"
+    assert not page.get("view")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "name", ["ask", "pick", "rng", "rcg", "b50", "recent", "compare", "dailyupdate"]
+)
+async def test_quick_results_keep_the_body_without_injecting_controls(ctx, name):
+    from chuni_penguin.ui.panel import prepare_response
+
+    ctx.command = ctx.bot.tree.get_command(name)
+    assert ctx.command is not None
+    body = (
+        {} if name in {"ask", "pick", "rng"} else {"embed": discord.Embed(title=name)}
+    )
+    content, result = prepare_response(ctx, "result", body)
+    assert content == "result"
+    assert result.get("view") is None
+    if name in {"ask", "pick", "rng"}:
+        assert "embed" not in result
+    else:
+        assert result["embed"].title == name
+
+
+@pytest.mark.asyncio
+async def test_completed_login_cannot_clear_account_controls_later(ctx):
+    from chuni_penguin.ui.login import LoginFlowView
+    from chuni_penguin.ui.panel import PanelMenu, finish_login
+
+    ctx.command = ctx.bot.get_command("login")
+    session = session_for(ctx)
+    prompt = LoginFlowView(ctx, "123456")
+    message = await prompt.start(ephemeral=True)
+    assert session.active_view is prompt
+    assert not any(isinstance(child, PanelMenu) for child in prompt.children)
+    await finish_login(ctx, message, discord.Embed(title="Finished"))
+    assert prompt.is_finished() and session.route.section == "account"
+    assert session.active_view is not prompt
+    before = len(message.payloads)
+    await prompt.on_timeout()
+    assert len(message.payloads) == before
+    session.active_view.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("marked", ["ctx", "view"])
+async def test_standalone_song_keeps_only_song_and_private_response(ctx, marked):
+    from chuni_penguin.ui.panel import attach_navigation, prepare_response
+
+    ctx.command = ctx.bot.tree.get_command("score")
+    ctx._panel_private = True
+    view = PenguinView(ctx)
+    view.add_item(discord.ui.Button(label="Song"))
+    if marked == "ctx":
+        ctx._standalone_ui = True
+    else:
+        view._standalone_ui = True
+    attach_navigation(ctx, view)
+    _, payload = prepare_response(
+        ctx, None, {"embed": discord.Embed(title="Song"), "view": view}
+    )
+    assert payload["ephemeral"]
+    assert [item.label for item in view.children] == ["Song"]
+    assert not await view.interaction_check(interaction(ctx, user_id=22))
+    view.stop()
 
 
 @pytest.mark.asyncio
@@ -95,16 +154,46 @@ async def test_voice_help_explains_playlist_and_tts_controls(
     voice = ctx.bot.get_cog("MediaVoice")
     view = await show_help_manual(ctx, voice.get_commands())
     try:
-        home = view.pages[0].description
-        assert "`?help play`" in home and "`?control`" in home
-        assert tts_section in home and "`?help ttslang`" in home
-        pages = {page.title.split("?")[-1]: page for page in view.pages[1:]}
+        index = ctx.message.payloads[-1]["embed"]
+        assert tts_section in index.description
+        for command in voice.get_commands():
+            assert f"`?{command.name}`" in index.description
+        assert not re.search(r"\d+\s*/\s*\d+", index.footer.text or "")
+        assert [item.custom_id for item in view.children] == ["penguin:dismiss"]
+
+        manual = ctx.bot.help_command.copy()
+        manual.context = ctx
         for name in ("play", "add"):
-            fields = "\n".join(field.value for field in pages[name].fields)
+            await manual.command_callback(ctx, command=name)
+            page = ctx.message.payloads[-1]["embed"]
+            fields = "\n".join(field.value for field in page.fields)
             assert "200" in fields and f"`/{name} <" in fields
-        lang = "\n".join(field.value for field in pages["ttslang"].fields)
+        await manual.command_callback(ctx, command="ttslang")
+        page = ctx.message.payloads[-1]["embed"]
+        lang = "\n".join(field.value for field in page.fields)
         assert auto_note in lang and "`?ttslang auto`" in lang
         assert all(f"`{code}`" in lang for code in ("zh-tw", "zh-hk", "en", "ja", "ko"))
+    finally:
+        view.stop()
+
+
+@pytest.mark.asyncio
+async def test_help_index_shows_slash_only_commands_and_respects_filtering(ctx):
+    ctx.clean_prefix = "/"
+    view = await show_help_manual(ctx, [])
+    try:
+        index = ctx.message.payloads[-1]["embed"]
+        assert "`/song`" in index.description and "`/score`" in index.description
+        assert (
+            "`/song_search`" in index.description
+            and "`/rating_chart`" in index.description
+        )
+        assert (
+            "`/menu`" not in index.description and "`/tools`" not in index.description
+        )
+        assert "`/play`" not in index.description
+        assert index.footer.text == "/help song"
+        assert [item.custom_id for item in view.children] == ["penguin:dismiss"]
     finally:
         view.stop()
 
@@ -113,39 +202,37 @@ async def test_voice_help_explains_playlist_and_tts_controls(
 @pytest.mark.parametrize(
     "section", ["account", "account_settings", "chart", "tools", "fun", "border"]
 )
-async def test_each_panel_can_return_to_global_menu(ctx, section):
+async def test_category_panels_have_no_fixed_global_back_button(ctx, section):
     view = await show_panel(ctx, section)
-    await control(view, MENU_ID).callback(interaction(ctx))
-    assert view.is_finished()
-    assert session_for(ctx).route.section == "home"
+    assert not any(item.custom_id == MENU_ID for item in view.children)
+    assert session_for(ctx).route.section == section
     assert ctx.new_private_messages == []
-    assert_rows(session_for(ctx).active_view)
+    assert_rows(view)
+    view.stop()
 
 
 @pytest.mark.asyncio
-async def test_back_button_injection_is_idempotent_and_preserves_controls(ctx):
+async def test_close_injection_is_idempotent_and_preserves_controls(ctx):
     view = PenguinView(ctx)
     for row in range(4):
         view.add_item(
             discord.ui.Select(options=[discord.SelectOption(label="Existing")], row=row)
         )
     for _ in range(3):
-        add_back_button(ctx, view)
         ensure_close(view, ctx.author.id, ctx=ctx)
-    assert len([item for item in view.children if item.custom_id == MENU_ID]) == 1
-    assert len(view.children) == 6
+    assert not any(item.custom_id == MENU_ID for item in view.children)
+    assert len(view.children) == 5
     assert_rows(view)
     view.stop()
 
 
 @pytest.mark.asyncio
-async def test_expiration_disables_controls_and_stale_click_explains_how_to_reopen(ctx):
+async def test_expiration_removes_controls_and_keeps_the_message(ctx):
     ctx.message.flags.ephemeral = False
     view = await show_main_menu(ctx)
     await view.on_timeout()
     payload = ctx.message.payloads[-1]
-    assert "/menu" in payload["content"]
-    assert all(item.disabled for item in view.children)
+    assert payload == {"view": None}
     assert view.is_finished()
     changed = interaction(ctx)
     await control(view, HELP_ID).callback(changed)
@@ -167,9 +254,9 @@ async def test_other_user_cannot_open_menu_or_help(ctx):
 
 
 @pytest.mark.asyncio
-async def test_stopped_old_view_cannot_replace_new_menu(ctx):
-    old = await show_panel(ctx, "tools")
-    button = control(old, MENU_ID)
+async def test_stopped_old_view_cannot_replace_new_manual(ctx):
+    old = await show_main_menu(ctx)
+    button = control(old, HELP_ID)
     await button.callback(interaction(ctx))
     current = session_for(ctx).active_view
     before = len(ctx.message.payloads)
@@ -185,7 +272,7 @@ async def test_private_overlay_return_edits_overlay_and_keeps_public_parent(ctx)
     public = await show_main_menu(ctx)
     ctx.message.flags.ephemeral = False
     overlay = PenguinView(ctx)
-    add_back_button(ctx, overlay)
+    ensure_close(overlay, ctx.author.id, ctx=ctx)
     private_message = Message()
     private_message.id = 202
     changed = interaction(ctx)
@@ -202,7 +289,7 @@ async def test_private_overlay_return_edits_overlay_and_keeps_public_parent(ctx)
     # Only the copied context will use this responder.
     ctx.respond_or_edit = reply
     try:
-        await control(overlay, MENU_ID).callback(changed)
+        await open_navigation(ctx, changed, "help", origin=overlay)
     finally:
         ctx.respond_or_edit = original_respond
     assert not public.is_finished()
@@ -229,7 +316,7 @@ async def test_return_acknowledges_before_cancelling_login_and_stops_reader(ctx)
     pending = asyncio.create_task(wait_login())
     await asyncio.sleep(0)
     session_for(ctx).pending_login = pending
-    await control(view, MENU_ID).callback(changed)
+    await open_navigation(ctx, changed, "help", origin=view)
     assert cleaned.is_set() and pending.cancelled()
     assert view.is_finished() and not session_for(ctx).busy
 
@@ -271,7 +358,7 @@ async def test_menu_text_and_controls_use_one_language(ctx, language):
             assert "Help" in text and "Song and chart search" in text
         else:
             assert "主選單" in text and "說明" in text
-        assert "Fixture" in embed.footer.text
+        assert not embed.footer.text
         assert len(embed.description) < 4096
         assert_rows(view)
 
@@ -304,14 +391,13 @@ async def test_plain_view_helper_enforces_owner_and_runs_original_timeout(ctx):
     cleanup = AsyncMock()
     view.on_timeout = cleanup
     view.message = ctx.message
-    add_back_button(ctx, view)
+    ensure_close(view, ctx.author.id, ctx=ctx)
     outsider = interaction(ctx, user_id=22)
     assert not await view.interaction_check(outsider)
     outsider.response.send_message.assert_awaited_once()
     await view.on_timeout()
     cleanup.assert_awaited_once()
-    assert view.is_finished() and all(item.disabled for item in view.children)
-    assert "/menu" in ctx.message.payloads[-1]["content"]
+    assert view.is_finished() and ctx.message.payloads[-1] == {"view": None}
 
 
 @pytest.mark.asyncio
@@ -320,14 +406,16 @@ async def test_return_releases_an_untracked_reader_even_when_cleanup_fails(
     ctx, cleanup_fails
 ):
     view = PenguinView(ctx)
-    add_back_button(ctx, view)
+    ensure_close(view, ctx.author.id, ctx=ctx)
     view.close_network = AsyncMock(
         side_effect=RuntimeError("synthetic cleanup error") if cleanup_fails else None
     )
     view.deactivate = AsyncMock()
     session_for(ctx).active_view = None
-    await control(view, MENU_ID).callback(interaction(ctx))
+    await open_navigation(ctx, interaction(ctx), "help", origin=view)
     view.close_network.assert_awaited_once()
     view.deactivate.assert_awaited_once()
-    assert view.is_finished() and session_for(ctx).route.section == "home"
+    assert view.is_finished() and isinstance(
+        session_for(ctx).active_view, HelpManualView
+    )
     assert session_for(ctx).active_view is not view

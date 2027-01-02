@@ -9,7 +9,6 @@ from discord.ext import commands
 from discord.utils import escape_markdown
 
 from chuni_penguin import flags
-from chuni_penguin.adapters.chunithm_net import ChunithmNetAdapter
 from chuni_penguin.adapters.errors import ChartNotFound, SongNotFound
 from chuni_penguin.constants import INTERNATIONAL_JACKET_BASE, JACKET_BASE
 from chuni_penguin.context import PenguinContext
@@ -19,10 +18,13 @@ from chuni_penguin.converters import (
     MemberOrUserConverter,
 )
 from chuni_penguin.logging import logged_app_command, logged_prefix_command
+from chuni_penguin.services.song_id import explicit_song_id
 from chuni_penguin.types import Difficulty
 from chuni_penguin.ui import EmbedPaginationView, ScoreCardEmbed, SelectToCompareView
 from chuni_penguin.ui.autocomplete import song_title_choices
+from chuni_penguin.ui.entrypoints import reject_obsolete_source, show_song_entry
 from chuni_penguin.utils.chunithm_i18n import get_chunithm_language
+from chuni_penguin.utils.localization import t
 from chuni_penguin.utils.score_messages import (
     extract_images_from_component,
     extract_images_from_message,
@@ -32,11 +34,27 @@ if TYPE_CHECKING:
     from chuni_penguin.bot import ChuniBot
 
 
+async def net_song_records(ctx, song, user=None):
+    """Only the owner uses the personal cache. Other players require an authorized NET session."""
+    from chuni_penguin.adapters.chunithm_net.adapter import complete_score_read
+    from chuni_penguin.services.net_scores import read_net_song, song_scores
+
+    if user is None or user.id == ctx.author.id:
+        return list((await song_scores(ctx, song)).records)
+    song.raise_if_not_available()
+    async with (
+        ctx.bot.services.accounts.network(
+            ctx, user.id, chunithm_net=True, allow_shared=True
+        ) as client,
+        complete_score_read(),
+    ):
+        return list(await read_net_song(client, song.id, song.title))
+
+
 class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
     def __init__(self, bot: "ChuniBot"):
         self.bot = bot
         self.settings = bot.settings
-        self.accounts = bot.services.accounts
         self.autocomplete = bot.services.autocomplete
         self.score_queries = bot.services.utils.score_queries
         self.compare_context_menu = app_commands.ContextMenu(
@@ -57,14 +75,19 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
         message: discord.Message,
         message_images: list[str] | None = None,
         user: discord.User | discord.Member | None = None,
-        *,
-        kamaitachi: bool = False,
     ):
+        language = get_chunithm_language(ctx)
+        if ctx.interaction is not None:
+            ctx._standalone_ui = True
         if message_images is None:
             message_images = extract_images_from_message(message)
 
         if len(message_images) == 0:
-            msg = "The message replied to does not contain any charts/scores."
+            msg = t(
+                language,
+                "No chart found in this message.",
+                "這則訊息沒有可辨識的譜面。",
+            )
             raise commands.BadArgument(msg)
 
         embeds = message.embeds.copy()
@@ -84,16 +107,11 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
                 ]
             )
 
-        target_id = user.id if user is not None else ctx.author.id
-
-        async with (
-            ctx.typing(),
-            self.accounts.network(ctx, target_id, kamaitachi=kamaitachi) as client,
-        ):
+        async with ctx.typing():
             jackets = await self.score_queries.jackets_for_images(message_images)
 
             if len(jackets) == 0:
-                msg = "No songs found."
+                msg = t(language, "Song not found.", "找不到這首歌。")
                 raise commands.CommandError(msg)
 
             if len(jackets) > 1:
@@ -107,14 +125,19 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
 
                     options.append((displayed_option, i))
 
-                view = SelectToCompareView(ctx, options)
-                await ctx.respond_or_edit("Select a score to compare with:", view=view)
+                view = SelectToCompareView(
+                    ctx,
+                    options,
+                    placeholder=t(language, "Choose a score", "選擇要比較的成績"),
+                )
+                await ctx.respond_or_edit(view=view)
 
                 await view.wait()
 
                 if view.value is None:
                     await ctx.respond_or_edit(
-                        content="Timed out before selecting a score.", view=None
+                        content=t(language, "Selection expired.", "選擇已逾時。"),
+                        view=None,
                     )
                     return
 
@@ -124,36 +147,42 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
                 jacket = jackets[0]
                 song = jacket.song
 
-            if isinstance(client, ChunithmNetAdapter):
-                song.raise_if_not_available()
-
             displayed_song = escape_markdown(song.title)
 
             if song.id >= 8000 and len(song.charts) > 0:
                 displayed_song += f" [{escape_markdown(song.charts[0].level)}]"
 
             try:
-                records = await client.get_personal_bests_on_song(song.id)
+                records = await net_song_records(ctx, song, user)
             except (SongNotFound, ChartNotFound):
-                msg = (
-                    f"The song **{displayed_song}** is not available on {client.NAME}."
+                msg = t(
+                    language,
+                    f"**{displayed_song}** is unavailable.",
+                    f"未收錄 **{displayed_song}**。",
                 )
                 raise commands.CommandError(msg) from None
             except NotImplementedError:
-                msg = f"Network {client.NAME} does not support fetching scores for a specific song."
+                msg = t(
+                    language,
+                    "Single-song scores are unavailable.",
+                    "不支援單曲查分。",
+                )
                 raise commands.CommandError(msg) from None
 
-            profile = await client.get_minimal_profile()
+            display_name = (user or ctx.author).display_name
 
             if len(records) == 0:
+                reason = t(language, "No scores", "尚無成績")
                 await ctx.respond_or_edit(
-                    f"No records found for {profile.username} on **{displayed_song}**."
+                    f"{escape_markdown(display_name)} · **{displayed_song}** · {reason}",
+                    view=None,
                 )
                 return
 
             records.sort(key=lambda r: r.chart.difficulty.value)
 
             page = 0
+            difficulty = None
             embed_color = 0
 
             try:
@@ -187,21 +216,49 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
                     0,
                 )
 
-            view = EmbedPaginationView(
-                ctx,
-                [
-                    ScoreCardEmbed(
-                        r,
-                        synthesis_alt_jacket=ctx.user_config.synthesis_alt_jacket,
-                        detailed=True,
-                        language=get_chunithm_language(ctx),
-                    )
-                    for r in records
-                ],
+            direct = ctx.interaction is not None
+            matching = (
+                difficulty is not None and records[page].chart.difficulty == difficulty
             )
-            view.current_page = page
-            content = f"Top play for {profile.username} on {client.NAME}:"
+            cards = [
+                ScoreCardEmbed(
+                    record,
+                    synthesis_alt_jacket=ctx.user_config.synthesis_alt_jacket,
+                    detailed=not direct,
+                    compact=direct,
+                    language=language,
+                )
+                for record in ([records[page]] if direct and matching else records)
+            ]
+            content = escape_markdown(display_name)
 
+        if direct:
+            if matching or (difficulty is None and len(records) == 1):
+                embed = cards[0]
+                chart = records[page].chart
+                label = f"{chart.difficulty} {chart.level or ''}".strip()
+                embed.set_author(name=f"{song.title[:210]} [{label}]"[:256])
+            else:
+                # Don't present the first difficulty as the requested chart.
+                embed = discord.Embed(title=song.title[:256])
+                embed.set_thumbnail(url=cards[0].thumbnail.url)
+                if difficulty is not None:
+                    embed.color = difficulty.color()
+                    embed.description = t(
+                        language, f"No {difficulty} score.", f"{difficulty} 尚無成績。"
+                    )
+                for record, card in zip(records, cards, strict=True):
+                    values = [card.description, card.footer.text]
+                    embed.add_field(
+                        name=str(record.chart.difficulty),
+                        value="\n".join(filter(None, values)),
+                        inline=False,
+                    )
+            await ctx.respond_or_edit(content=content, embed=embed, view=None)
+            return
+
+        view = EmbedPaginationView(ctx, cards)
+        view.current_page = page
         if ctx.response is not None:
             await view.start_from(ctx.response, content=content)
         else:
@@ -211,9 +268,22 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
         self,
         ctx: PenguinContext,
         user: discord.User | discord.Member | None = None,
-        *,
-        kamaitachi: bool = False,
     ):
+        if (
+            ctx.interaction is None
+            and ctx.guild is not None
+            and ctx.user_config.privacy_mode
+            and (user is None or user.id == ctx.author.id)
+        ):
+            await ctx.reply(
+                t(
+                    get_chunithm_language(ctx),
+                    "Use /compare for a private comparison.",
+                    "請用 /compare 私下比較。",
+                ),
+                mention_author=False,
+            )
+            return
         url_whitelist = [JACKET_BASE, INTERNATIONAL_JACKET_BASE]
         image_urls_by_message: dict[int, list[str]] = {}
 
@@ -250,15 +320,27 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
                         check, ctx.channel.history(limit=50)
                     )
             except discord.errors.Forbidden as e:
-                msg = "Bot requires the Read Message History permission to fetch recent scores."
+                msg = t(
+                    get_chunithm_language(ctx),
+                    "I need Read Message History to find a score.",
+                    "缺少讀取歷史訊息的權限。",
+                )
 
                 if ctx.interaction is None:
-                    msg += f" Alternatively, run `{ctx.clean_prefix}compare` while replying to the score you want to compare."
+                    msg += t(
+                        get_chunithm_language(ctx),
+                        f" Reply to a score with `{ctx.clean_prefix}compare`.",
+                        f"請用 `{ctx.clean_prefix}compare` 回覆成績訊息。",
+                    )
 
                 raise commands.CheckFailure(msg) from e
 
             if message is None:
-                msg = "No recent scores found."
+                msg = t(
+                    get_chunithm_language(ctx),
+                    "No recent score. Use /score first.",
+                    "找不到近期成績。請先使用 /score。",
+                )
                 raise commands.CommandError(msg)
 
         await self._compare_from_message(
@@ -266,18 +348,15 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
             message,
             image_urls_by_message.get(message.id),
             user,
-            kamaitachi=kamaitachi,
         )
 
-    @flags.command("compare", aliases=["c", "mog", "gap"])
-    @flags.argument("-k", "--kamaitachi", action="store_true")
+    @flags.command("compare", aliases=["c", "mog", "gap"], ignore_extra=False)
     @flags.argument("user", nargs="?", default=None, type=MemberOrUserConverter)
     @logged_prefix_command
     async def compare(
         self,
         ctx: PenguinContext,
         *,
-        kamaitachi: bool = False,
         user: discord.Member | discord.User | None = None,
     ):
         """Compare your best score with another score.
@@ -292,40 +371,42 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
 
         **Parameters**
         `user`: The user to compare with (defaults to you).
-        `-k, --kamaitachi`: Get scores from Kamaitachi, if the target user has a linked account.
         """
 
-        await self._compare_inner(ctx, user, kamaitachi=kamaitachi)
+        await self._compare_inner(ctx, user)
 
     @app_commands.command(
         name="compare", description="Compare your best score with another score."
     )
     @app_commands.describe(
         user="The user to compare with (defaults to you)",
-        kamaitachi="Get scores from Kamaitachi, if the target user has a linked account",
     )
     @logged_app_command
     async def compare_slash(
         self,
         interaction: discord.Interaction["ChuniBot"],
         user: discord.User | discord.Member | None = None,
-        *,
-        kamaitachi: bool = False,
     ):
+        if await reject_obsolete_source(interaction):
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
         ctx = await PenguinContext.from_interaction(interaction)
-
-        await self._compare_inner(ctx, user, kamaitachi=kamaitachi)
+        ctx._panel_private = True
+        await self._compare_inner(ctx, user)
 
     async def compare_context_menu_callback(
         self, interaction: discord.Interaction["ChuniBot"], message: discord.Message
     ):
-        await self._compare_from_message(
-            await PenguinContext.from_interaction(interaction), message
-        )
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        ctx = await PenguinContext.from_interaction(interaction)
+        ctx._panel_private = True
+        await self._compare_from_message(ctx, message)
 
     async def song_title_autocomplete(
         self, interaction: discord.Interaction, current: str
     ) -> list[app_commands.Choice[str]]:
+        if explicit_song_id(current) is not None:
+            return []
         return song_title_choices(self.autocomplete, current, interaction.guild_id)
 
     async def _scores_inner(
@@ -333,27 +414,28 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
         ctx: PenguinContext,
         query: str,
         user: discord.User | discord.Member | None = None,
-        *,
-        kamaitachi: bool = False,
     ):
-        target_id = ctx.author.id if user is None else user.id
+        if user is None or user.id == ctx.author.id:
+            await show_song_entry(ctx, query, section="score", tab="scores")
+            return
+        language = get_chunithm_language(ctx)
+        async with ctx.typing():
+            if explicit_song_id(query) is not None:
+                from chuni_penguin.services.song_discovery import SongDiscoveryService
 
-        async with (
-            ctx.typing(),
-            self.accounts.network(ctx, target_id, kamaitachi=kamaitachi) as client,
-        ):
-            result = await ctx.find_songs(query, load_charts=True)
-
-            if result is None:
-                return
-
-            # if we're fetching scores from Kamaitachi, we don't need to care about whether
-            # the song is available in CHUNITHM International.
-            songs = [
-                x
-                for x in result.songs
-                if not isinstance(client, ChunithmNetAdapter) or x.available
-            ]
+                found = await SongDiscoveryService(
+                    ctx.bot.database, ctx.bot.utils.aliases
+                ).search(query)
+                candidates = [candidate.song for candidate in found.candidates]
+            else:
+                result = await ctx.find_songs(query, load_charts=True)
+                if result is None:
+                    return
+                candidates = result.songs
+            if not candidates:
+                msg = t(language, "Song not found.", "找不到這首歌。")
+                raise commands.BadArgument(msg)
+            songs = [song for song in candidates if song.available]
 
             if len(songs) > 1:
                 options = []
@@ -366,17 +448,18 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
 
                     options.append((title, i))
                 view = SelectToCompareView(
-                    ctx, options=options, placeholder="Select a song..."
+                    ctx,
+                    options=options,
+                    placeholder=t(language, "Choose a song", "選擇歌曲"),
                 )
-                await ctx.respond_or_edit(
-                    "Multiple songs were found. Select one:", view=view
-                )
+                await ctx.respond_or_edit(view=view)
 
                 await view.wait()
 
                 if view.value is None:
                     await ctx.respond_or_edit(
-                        content="Timed out before selecting a song.", view=None
+                        content=t(language, "Selection expired.", "選擇已逾時。"),
+                        view=None,
                     )
                     return
 
@@ -384,7 +467,12 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
             elif len(songs) > 0:
                 song = songs[0]
             else:
-                msg = f"No songs currently available in CHUNITHM International matches the query. Closest match was **{escape_markdown(result.songs[0].title)}**."
+                closest = escape_markdown(candidates[0].title)
+                msg = t(
+                    language,
+                    f"No playable match. Closest title **{closest}**.",
+                    f"沒有符合的可玩歌曲。最接近的是 **{closest}**。",
+                )
                 raise commands.BadArgument(msg)
 
             displayed_song = escape_markdown(song.title)
@@ -392,16 +480,22 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
             if song.id >= 8000 and len(song.charts) > 0:
                 displayed_song += f" [{escape_markdown(song.charts[0].level)}]"
 
-            profile = await client.get_minimal_profile()
-
+            display_name = user.display_name
             try:
-                records = await client.get_personal_bests_on_song(song.id)
+                records = await net_song_records(ctx, song, user)
             except (SongNotFound, ChartNotFound):
-                msg = f"The song **{escape_markdown(song.title)}** is not available on {client.NAME}."
+                msg = t(
+                    language,
+                    f"**{displayed_song}** is unavailable.",
+                    f"未收錄 **{displayed_song}**。",
+                )
                 raise commands.CommandError(msg) from None
 
             if len(records) == 0:
-                msg = f"No records found for {profile.username} on **{displayed_song}** on {client.NAME}."
+                reason = t(language, "No scores", "尚無成績")
+                msg = (
+                    f"{escape_markdown(display_name)} · **{displayed_song}** · {reason}"
+                )
 
                 await ctx.respond_or_edit(msg)
                 return
@@ -415,20 +509,19 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
                         r,
                         synthesis_alt_jacket=ctx.user_config.synthesis_alt_jacket,
                         detailed=True,
-                        language=get_chunithm_language(ctx),
+                        language=language,
                     )
                     for r in records
                 ],
             )
-            content = f"Top play for {profile.username} on {client.NAME}:"
+            content = escape_markdown(display_name)
 
         if ctx.response is not None:
             await view.start_from(ctx.response, content=content)
         else:
             await view.start(content=content)
 
-    @flags.command("scores", aliases=["score"])
-    @flags.argument("-k", "--kamaitachi", action="store_true")
+    @flags.command("scores", aliases=["score"], ignore_extra=False)
     @flags.argument(
         "user",
         nargs=flags.OPTIONAL_INVISIBLE,
@@ -441,7 +534,6 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
         self,
         ctx: PenguinContext,
         *,
-        kamaitachi: bool = False,
         user: discord.Member | discord.User | None = None,
         query: list[str] | None = None,
     ):
@@ -450,16 +542,13 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
         **Parameters**:
         `user` (not required): The user to get scores for. Must go first if specified.
         `query` (required): The song to search for. You don't have to be exact; try things out!
-        `-k, --kamaitachi`: Get scores from Kamaitachi, if the user has that linked.
         """
 
         if query is None or len(query) <= 0:
-            await self._compare_inner(ctx, user=user, kamaitachi=kamaitachi)
+            await self._compare_inner(ctx, user=user)
             return
-
-        _query = await AliasNameConverter(lower=True).convert(ctx, " ".join(query))
-
-        await self._scores_inner(ctx, query=_query, user=user, kamaitachi=kamaitachi)
+        query_text = await AliasNameConverter(lower=True).convert(ctx, " ".join(query))
+        await self._scores_inner(ctx, query_text, user)
 
     @app_commands.command(
         name="scores",
@@ -468,7 +557,6 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
     @app_commands.describe(
         query="The song to search for. You don't have to be exact; try things out!",
         user="The user to get scores for.",
-        kamaitachi="Get scores from Kamaitachi, if the user has that linked.",
     )
     @app_commands.allowed_installs(guilds=True, users=True)
     @app_commands.autocomplete(query=song_title_autocomplete)
@@ -478,12 +566,13 @@ class ScoreQueriesCog(commands.Cog, name="ScoreQueries"):
         interaction: discord.Interaction["ChuniBot"],
         query: app_commands.Transform[str, AliasNameTransformer(lower=True)],
         user: discord.User | discord.Member | None = None,
-        *,
-        kamaitachi: bool = False,
     ):
+        if await reject_obsolete_source(interaction):
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
         ctx = await PenguinContext.from_interaction(interaction)
-
-        await self._scores_inner(ctx, query, user, kamaitachi=kamaitachi)
+        ctx._panel_private = True
+        await self._scores_inner(ctx, query, user)
 
 
 async def setup(bot: "ChuniBot"):

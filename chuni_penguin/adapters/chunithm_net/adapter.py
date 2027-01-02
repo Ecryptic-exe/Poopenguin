@@ -2,6 +2,8 @@ import asyncio
 import io
 import itertools
 from collections.abc import Callable, Sequence
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from decimal import Decimal
 from http.cookiejar import DefaultCookiePolicy, LWPCookieJar
@@ -21,6 +23,7 @@ from chuni_penguin.adapters.errors import (
 )
 from chuni_penguin.adapters.utils import (
     calculate_ongeki_rating_breakdown,
+    hydrate_records,
     process_records,
 )
 from chuni_penguin.constants import CURRENT_CHUNITHM_VERSION, ChunithmVersion
@@ -75,9 +78,37 @@ from .parser import (
 )
 
 if TYPE_CHECKING:
-    from chuni_penguin.services.database import DatabaseService
+    from chuni_penguin.services.database import DatabaseService, ScoreWriteGuard
 
 _BASE_URL = httpx.URL("https://chunithm-net-eng.com")
+
+
+# Account sessions can be shared with a long-lived recent view. Stage only
+# this task's reads, including hidden charts, until the entire fetch succeeds.
+_pending: ContextVar[dict["ChunithmNetAdapter", list[Score]] | None] = ContextVar(
+    "pending_net_scores", default=None
+)
+
+
+@asynccontextmanager
+async def complete_score_read(*, validate_write: "ScoreWriteGuard | None" = None):
+    batches = {}
+    token = _pending.set(batches)
+    try:
+        yield
+    finally:
+        _pending.reset(token)
+    for adapter, records in batches.items():
+        # Database writes are queued. Drain an accepted batch before releasing
+        # the owner slot, even if the foreground interaction is cancelled.
+        write = asyncio.create_task(
+            adapter._process_records(records, validate_write=validate_write)
+        )
+        try:
+            await asyncio.shield(write)
+        except asyncio.CancelledError:
+            await asyncio.gather(write, return_exceptions=True)
+            raise
 
 
 class ChunithmNetAdapter(NetworkAdapter):
@@ -149,9 +180,16 @@ class ChunithmNetAdapter(NetworkAdapter):
 
         return LexborHTMLParser(resp.content, is_fragment=False)
 
-    async def _process_records[T: Score](self, records: Sequence[T]) -> list[T]:
+    async def _process_records[T: Score](
+        self, records: Sequence[T], *, validate_write: "ScoreWriteGuard | None" = None
+    ) -> list[T]:
+        if (pending := _pending.get()) is not None:
+            hydrated = await hydrate_records(self.database, records)
+            pending.setdefault(self, []).extend(hydrated)
+            return hydrated
+
         records = await process_records(
-            self.database, self.discord_id, self.NAME, records
+            self.database, self.discord_id, self.NAME, records, validate_write
         )
         song_ids = [r.song.id for r in records]
         ult_song_ids = [
@@ -209,7 +247,9 @@ class ChunithmNetAdapter(NetworkAdapter):
         return player_data
 
     async def get_recent_scores(self) -> list[RecentScore]:
-        soup = await self._request_as_soup("GET", "/mobile/record/playlog", check_status=True)
+        soup = await self._request_as_soup(
+            "GET", "/mobile/record/playlog", check_status=True
+        )
 
         records = soup.css(".frame02.w400")
         if not records:
@@ -357,15 +397,24 @@ class ChunithmNetAdapter(NetworkAdapter):
                     },
                 )
 
-            if validate_pages and soup.css_first(
-                ".musiclist_box, select[name=genre], input[name=genre], "
-                "form[action*='worldsEnd']"
-            ) is None:
+            if (
+                validate_pages
+                and soup.css_first(
+                    ".musiclist_box, select[name=genre], input[name=genre], "
+                    "form[action*='worldsEnd']"
+                )
+                is None
+            ):
                 msg = "CHUNITHM-NET returned an unexpected record page."
                 raise NetworkError(msg)
             records = parse_music_for_rating(soup)
             if validate_pages and (
-                len(records) != len(soup.css("form:has(.w388.musiclist_box) .play_musicdata_highscore .text_b"))
+                len(records)
+                != len(
+                    soup.css(
+                        "form:has(.w388.musiclist_box) .play_musicdata_highscore .text_b"
+                    )
+                )
                 or any(record.chart.difficulty != difficulty for record in records)
             ):
                 msg = "CHUNITHM-NET returned an incomplete or mismatched record page."
@@ -411,7 +460,8 @@ class ChunithmNetAdapter(NetworkAdapter):
             )
 
         if validate_page and (
-            soup.css_first(".play_musicdata_title, .play_musicdata_worldsend_title") is None
+            soup.css_first(".play_musicdata_title, .play_musicdata_worldsend_title")
+            is None
             or soup.css_first(".music_box") is None
         ):
             msg = "CHUNITHM-NET returned an unexpected song record page."

@@ -1,0 +1,84 @@
+{
+  "minimum_per_group": 100,
+  "scope": "Archived charts with at least one published rating bucket, no interpolation.",
+  "lib": {
+    "counts": {
+      "accepted_rows": 1714,
+      "with_points": 1015,
+      "groups_fitted": 4004,
+      "with_two_or_more_points": 882,
+      "eating_familiar": 4,
+      "personal_spread": 2,
+      "eating_central": 3
+    },
+    "model_status": {
+      "insufficient_data": 1026,
+      "below_minimum_players": 522,
+      "valid": 166
+    },
+    "unavailable": [
+      [
+        761,
+        "MAS",
+        "missing"
+      ],
+      [
+        921,
+        "MAS",
+        "missing"
+      ]
+    ],
+    "examples": {
+      "eating_familiar": [
+        749,
+        "MAS",
+        "Fracture Ray"
+      ],
+      "personal_spread": [
+        887,
+        "ULT",
+        "SON OF SUN"
+      ],
+      "eating_central": [
+        2869,
+        "MAS",
+        "OUTRAGE"
+      ]
+    }
+  },
+  "rec": {
+    "counts": {
+      "accepted_rows": 48,
+      "with_points": 23,
+      "groups_fitted": 350,
+      "with_two_or_more_points": 23,
+      "personal_spread": 9,
+      "relative_specialization": 7,
+      "eating_central": 2
+    },
+    "model_status": {
+      "insufficient_data": 18,
+      "valid": 15,
+      "model_blocked": 14,
+      "constant_conflict": 1
+    },
+    "unavailable": [],
+    "examples": {
+      "personal_spread": [
+        90,
+        "MAS",
+        "L'épisode"
+      ],
+      "relative_specialization": [
+        90,
+        "MAS",
+        "L'épisode"
+      ],
+      "eating_central": [
+        972,
+        "MAS",
+        "宿星審判"
+      ]
+    }
+  }
+}

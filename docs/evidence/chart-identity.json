@@ -1,0 +1,4943 @@
+{
+  "sources": {
+    "seed_sha256": "1eb87ff5f2d5452f03d77e6b76a7c81afb7e08221efbc432bccd2b35cafe90a5",
+    "historical_lib_version": "20261022v3",
+    "historical_lib_sha256": "b58e94c66c7ff58d11f1e34f5be6d69d81705d30d863e0bcecf25b69117e3375",
+    "current_lib_version": "20261224v1",
+    "manifest_sha256": "5ab22d76e160c21791d10ae21922a0b526732c2d7c50160dc81b61776ee32418",
+    "verified_files": 19,
+    "sdvx_tables": {
+      "songs01.json": {
+        "songs": 140,
+        "ignored_blank_ids": []
+      },
+      "songs02.json": {
+        "songs": 140,
+        "ignored_blank_ids": []
+      },
+      "songs03.json": {
+        "songs": 170,
+        "ignored_blank_ids": []
+      },
+      "songs04.json": {
+        "songs": 126,
+        "ignored_blank_ids": []
+      },
+      "songs05.json": {
+        "songs": 137,
+        "ignored_blank_ids": []
+      },
+      "songs06.json": {
+        "songs": 115,
+        "ignored_blank_ids": []
+      },
+      "songs07.json": {
+        "songs": 186,
+        "ignored_blank_ids": []
+      },
+      "songs08.json": {
+        "songs": 188,
+        "ignored_blank_ids": []
+      },
+      "songs09.json": {
+        "songs": 144,
+        "ignored_blank_ids": []
+      },
+      "songs10.json": {
+        "songs": 284,
+        "ignored_blank_ids": []
+      },
+      "songs11.json": {
+        "songs": 112,
+        "ignored_blank_ids": [
+          "11000"
+        ]
+      },
+      "songs_del.json": {
+        "songs": 307,
+        "ignored_blank_ids": []
+      },
+      "songs_we.json": {
+        "songs": 67,
+        "ignored_blank_ids": [
+          "000"
+        ]
+      },
+      "songs_wecourse.json": {
+        "songs": 9,
+        "ignored_blank_ids": []
+      },
+      "songs_wedel.json": {
+        "songs": 232,
+        "ignored_blank_ids": []
+      },
+      "songs_weuso.json": {
+        "songs": 13,
+        "ignored_blank_ids": []
+      }
+    }
+  },
+  "songs": 2289,
+  "scope": {
+    "eligible": "Available, not removed, available chart, EXP/MAS/ULT.",
+    "legacy_active": "Eligible charts with a missing seed view, different historical Lib chart ID or another Lib claimant for the same view and difficulty.",
+    "legacy_conflicts": "All charts with a Rec ID and a historical Lib ID/title/artist/difficulty match whose view ID differs from the seed. Ignore folder names.",
+    "exceptions": "Legacy union plus eligible charts with any unconfirmed source. Source status covers identity only, not network availability."
+  },
+  "counts": {
+    "all": {
+      "charts": 8316,
+      "lib": {
+        "confirmed": 6566,
+        "conflict": 31,
+        "missing": 1719
+      },
+      "lib_statistics": {
+        "confirmed": 6876,
+        "conflict": 4,
+        "missing": 1436
+      },
+      "rec": {
+        "confirmed": 6924,
+        "missing": 1392
+      },
+      "sdvx": {
+        "confirmed": 4269,
+        "conflict": 49,
+        "missing": 3998
+      }
+    },
+    "eligible": {
+      "charts": 3298,
+      "lib": {
+        "confirmed": 3276,
+        "conflict": 16,
+        "missing": 6
+      },
+      "lib_statistics": {
+        "confirmed": 3298
+      },
+      "rec": {
+        "confirmed": 3292,
+        "missing": 6
+      },
+      "sdvx": {
+        "confirmed": 3266,
+        "conflict": 28,
+        "missing": 4
+      }
+    },
+    "worlds_end": {
+      "charts": 318,
+      "lib": {
+        "missing": 318
+      },
+      "lib_statistics": {
+        "missing": 318
+      },
+      "rec": {
+        "missing": 318
+      },
+      "sdvx": {
+        "confirmed": 306,
+        "conflict": 2,
+        "missing": 10
+      }
+    },
+    "legacy_active": {
+      "charts": 29,
+      "lib": {
+        "confirmed": 25,
+        "missing": 4
+      },
+      "lib_statistics": {
+        "confirmed": 29
+      },
+      "rec": {
+        "confirmed": 23,
+        "missing": 6
+      },
+      "sdvx": {
+        "confirmed": 25,
+        "missing": 4
+      }
+    },
+    "legacy_conflicts": {
+      "charts": 66,
+      "lib": {
+        "confirmed": 66
+      },
+      "lib_statistics": {
+        "confirmed": 66
+      },
+      "rec": {
+        "confirmed": 66
+      },
+      "sdvx": {
+        "confirmed": 66
+      }
+    },
+    "legacy_union": {
+      "charts": 79,
+      "lib": {
+        "confirmed": 75,
+        "missing": 4
+      },
+      "lib_statistics": {
+        "confirmed": 79
+      },
+      "rec": {
+        "confirmed": 73,
+        "missing": 6
+      },
+      "sdvx": {
+        "confirmed": 75,
+        "missing": 4
+      }
+    }
+  },
+  "legacy_active_reasons": {
+    "different_view_id": 16,
+    "missing_local_view": 6,
+    "shared_view_id": 7
+  },
+  "rejected_legacy_differences": [
+    {
+      "song_id": 3038,
+      "difficulty": "EXP",
+      "seed_view_id": "11039",
+      "old_lib_path": "11/11038exp",
+      "seed_title": "On And On!!",
+      "old_title": "On And On!!",
+      "seed_artist": "ETIA. feat. Jenga",
+      "old_artist": "sabio/高村風太"
+    },
+    {
+      "song_id": 3038,
+      "difficulty": "MAS",
+      "seed_view_id": "11039",
+      "old_lib_path": "11/11038mst",
+      "seed_title": "On And On!!",
+      "old_title": "On And On!!",
+      "seed_artist": "ETIA. feat. Jenga",
+      "old_artist": "sabio/高村風太"
+    }
+  ],
+  "unresolved_worlds_end": [
+    {
+      "song_id": 8146,
+      "title": "なるがちゃんなぎにいよいよえれー目にあわされる話",
+      "seed": {
+        "id": "142",
+        "end_index": ""
+      },
+      "artist": "イロドリミドリ",
+      "sdvx": {
+        "id": "142",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 3050,
+            "source": 1161
+          },
+          "hold": {
+            "seed": 202,
+            "source": 16
+          },
+          "slide": {
+            "seed": 930,
+            "source": 970
+          },
+          "air": {
+            "seed": 762,
+            "source": 69
+          },
+          "flick": {
+            "seed": 179,
+            "source": 136
+          }
+        }
+      }
+    },
+    {
+      "song_id": 8190,
+      "title": "Genesis",
+      "seed": null,
+      "artist": "Morrigan feat.Lily",
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 8191,
+      "title": "Genesis",
+      "seed": null,
+      "artist": "Morrigan feat.Lily",
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 8192,
+      "title": "Genesis",
+      "seed": null,
+      "artist": "Morrigan feat.Lily",
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 8244,
+      "title": "Random",
+      "seed": null,
+      "artist": "Sobrem × Silentroom",
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 8245,
+      "title": "Random",
+      "seed": null,
+      "artist": "Sobrem × Silentroom",
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 8246,
+      "title": "Random",
+      "seed": null,
+      "artist": "Sobrem × Silentroom",
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 8247,
+      "title": "Random",
+      "seed": null,
+      "artist": "Sobrem × Silentroom",
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 8248,
+      "title": "Random",
+      "seed": null,
+      "artist": "Sobrem × Silentroom",
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 8249,
+      "title": "Random",
+      "seed": null,
+      "artist": "Sobrem × Silentroom",
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 8265,
+      "title": "モア！ジャンプ！モア！",
+      "seed": {
+        "id": "253",
+        "end_index": ""
+      },
+      "artist": "ナユタン星人 / 初音ミク / MORE MORE JUMP！「プロジェクトセカイ カラフルステージ！ feat. 初音ミク」",
+      "sdvx": {
+        "id": "253",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "source_artist": "ナユタン星人 / 初音ミク / MORE MORE JUMP! 「プロジェクトセカイ カラフルステージ! feat. 初音ミク」",
+        "note_differences": {
+          "hold": {
+            "seed": 107,
+            "source": 108
+          },
+          "air": {
+            "seed": 1111,
+            "source": 1110
+          }
+        }
+      }
+    },
+    {
+      "song_id": 8326,
+      "title": "並行天涯",
+      "seed": null,
+      "artist": "BilliumMoto",
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    }
+  ],
+  "exceptions": [
+    {
+      "song_id": 50,
+      "difficulty": "EXP",
+      "title": "Sinfonie Nr. 9 d-moll op. 125",
+      "artist": "SEGA",
+      "eligible": true,
+      "legacy_active_reason": "missing_local_view",
+      "legacy_conflict": false,
+      "seed_view_id": null,
+      "old_lib_path": null,
+      "old_lib_other_claimants": [],
+      "current_lib_chart": null,
+      "lib": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_lib_chart"
+      },
+      "lib_statistics": {
+        "id": "50",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_rec_id"
+      },
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 50,
+      "difficulty": "MAS",
+      "title": "Sinfonie Nr. 9 d-moll op. 125",
+      "artist": "SEGA",
+      "eligible": true,
+      "legacy_active_reason": "missing_local_view",
+      "legacy_conflict": false,
+      "seed_view_id": null,
+      "old_lib_path": null,
+      "old_lib_other_claimants": [],
+      "current_lib_chart": null,
+      "lib": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_lib_chart"
+      },
+      "lib_statistics": {
+        "id": "50",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_rec_id"
+      },
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 81,
+      "difficulty": "EXP",
+      "title": "Sinfonie Nr. 9 d-moll op. 125 (Master)",
+      "artist": "SEGA",
+      "eligible": true,
+      "legacy_active_reason": "missing_local_view",
+      "legacy_conflict": false,
+      "seed_view_id": null,
+      "old_lib_path": null,
+      "old_lib_other_claimants": [],
+      "current_lib_chart": null,
+      "lib": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_lib_chart"
+      },
+      "lib_statistics": {
+        "id": "81",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_rec_id"
+      },
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 81,
+      "difficulty": "MAS",
+      "title": "Sinfonie Nr. 9 d-moll op. 125 (Master)",
+      "artist": "SEGA",
+      "eligible": true,
+      "legacy_active_reason": "missing_local_view",
+      "legacy_conflict": false,
+      "seed_view_id": null,
+      "old_lib_path": null,
+      "old_lib_other_claimants": [],
+      "current_lib_chart": null,
+      "lib": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_lib_chart"
+      },
+      "lib_statistics": {
+        "id": "81",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_rec_id"
+      },
+      "sdvx": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_view_binding"
+      }
+    },
+    {
+      "song_id": 97,
+      "difficulty": "EXP",
+      "title": "Help me, ERINNNNNN!!（Band ver.）",
+      "artist": "ビートまりお",
+      "eligible": true,
+      "legacy_active_reason": "shared_view_id",
+      "legacy_conflict": false,
+      "seed_view_id": "01034",
+      "old_lib_path": "01/01034exp",
+      "old_lib_other_claimants": [
+        2792
+      ],
+      "current_lib_chart": "01034",
+      "lib": {
+        "id": "97",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "97",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "ed97920db5bd92f9",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "01034",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 203,
+      "difficulty": "EXP",
+      "title": "FLOWER",
+      "artist": "DJ YOSHITAKA",
+      "eligible": true,
+      "legacy_active_reason": "shared_view_id",
+      "legacy_conflict": false,
+      "seed_view_id": "01039",
+      "old_lib_path": "01/01039exp",
+      "old_lib_other_claimants": [
+        2663
+      ],
+      "current_lib_chart": "01039",
+      "lib": {
+        "id": "203",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "203",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "cdc328cf2c3206b6",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "01039",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 242,
+      "difficulty": "EXP",
+      "title": "Garakuta Doll Play (sasakure.UK clutter remix)",
+      "artist": "sasakure.UK",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "11029",
+      "old_lib_path": "01/01153exp",
+      "old_lib_other_claimants": [
+        3031
+      ],
+      "current_lib_chart": "11029",
+      "lib": {
+        "id": "242",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "242",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "8b9edcd1eada350a",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11029",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 242,
+      "difficulty": "MAS",
+      "title": "Garakuta Doll Play (sasakure.UK clutter remix)",
+      "artist": "sasakure.UK",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "11029",
+      "old_lib_path": "01/01153mst",
+      "old_lib_other_claimants": [
+        3031
+      ],
+      "current_lib_chart": "11029",
+      "lib": {
+        "id": "242",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "242",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "8b9edcd1eada350a",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11029",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 270,
+      "difficulty": "MAS",
+      "title": "エンヴィキャットウォーク",
+      "artist": "トーマ",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "02056",
+      "old_lib_path": "02/02056mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "02056",
+      "lib": {
+        "id": "270",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "270",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "766401b34fde6187",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "02056",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 240,
+            "source": 238
+          },
+          "air": {
+            "seed": 216,
+            "source": 218
+          }
+        }
+      }
+    },
+    {
+      "song_id": 292,
+      "difficulty": "EXP",
+      "title": "月に叢雲華に風",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "02008",
+      "old_lib_path": "02/02008exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "02008",
+      "lib": {
+        "id": "292",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:Iceon)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "292",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "45504267218d2fc1",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "02008",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 292,
+      "difficulty": "MAS",
+      "title": "月に叢雲華に風",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "02008",
+      "old_lib_path": "02/02008mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "02008",
+      "lib": {
+        "id": "292",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:Iceon)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "292",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "45504267218d2fc1",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "02008",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 333,
+      "difficulty": "EXP",
+      "title": "Oshama Scramble!",
+      "artist": "t+pazolite",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "05177",
+      "old_lib_path": "02/02061exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "05177",
+      "lib": {
+        "id": "333",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "333",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "6d7bb735080642de",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "05177",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 333,
+      "difficulty": "MAS",
+      "title": "Oshama Scramble!",
+      "artist": "t+pazolite",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "05177",
+      "old_lib_path": "02/02061mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "05177",
+      "lib": {
+        "id": "333",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "333",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "6d7bb735080642de",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "05177",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 333,
+      "difficulty": "ULT",
+      "title": "Oshama Scramble!",
+      "artist": "t+pazolite",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "05177",
+      "old_lib_path": "ult/02061ult",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "05177",
+      "lib": {
+        "id": "333",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "333",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "6d7bb735080642de",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "05177",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 377,
+      "difficulty": "EXP",
+      "title": "泡沫、哀のまほろば",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "02105",
+      "old_lib_path": "02/02105exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "02105",
+      "lib": {
+        "id": "377",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:Iceon)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "377",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "f19c208da7ca956e",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "02105",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 377,
+      "difficulty": "MAS",
+      "title": "泡沫、哀のまほろば",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "02105",
+      "old_lib_path": "02/02105mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "02105",
+      "lib": {
+        "id": "377",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:Iceon)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "377",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "f19c208da7ca956e",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "02105",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 426,
+      "difficulty": "EXP",
+      "title": "華鳥風月",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "03008",
+      "old_lib_path": "03/03008exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "03008",
+      "lib": {
+        "id": "426",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:Iceon)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "426",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "7b570ebe496faf94",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "03008",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 426,
+      "difficulty": "MAS",
+      "title": "華鳥風月",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "03008",
+      "old_lib_path": "03/03008mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "03008",
+      "lib": {
+        "id": "426",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:Iceon)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "426",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "7b570ebe496faf94",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "03008",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 432,
+      "difficulty": "MAS",
+      "title": "光線チューニング",
+      "artist": "ナユタン星人",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "03014",
+      "old_lib_path": "03/03014mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "03014",
+      "lib": {
+        "id": "432",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "432",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "16c19562b1a97a5e",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "03014",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 486,
+            "source": 488
+          },
+          "air": {
+            "seed": 527,
+            "source": 525
+          }
+        }
+      }
+    },
+    {
+      "song_id": 439,
+      "difficulty": "EXP",
+      "title": "哀しみ集め",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "03015",
+      "old_lib_path": "03/03015exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "03015",
+      "lib": {
+        "id": "439",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:金森ゆう、HiZuMi)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "439",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "c7a912c0fa85922e",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "03015",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 439,
+      "difficulty": "MAS",
+      "title": "哀しみ集め",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "03015",
+      "old_lib_path": "03/03015mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "03015",
+      "lib": {
+        "id": "439",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:金森ゆう、HiZuMi)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "439",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "c7a912c0fa85922e",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "03015",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 488,
+      "difficulty": "EXP",
+      "title": "夢と夢～あの日のメロディ～",
+      "artist": "月鈴姉妹(イロドリミドリ)",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "03012",
+      "old_lib_path": "03/03012exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "03012",
+      "lib": {
+        "id": "488",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "488",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "106cd4792ed28dfc",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "03012",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 287,
+            "source": 288
+          },
+          "air": {
+            "seed": 190,
+            "source": 189
+          }
+        }
+      }
+    },
+    {
+      "song_id": 549,
+      "difficulty": "EXP",
+      "title": "色は匂へど散りぬるを",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "03102",
+      "old_lib_path": "03/03102exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "03102",
+      "lib": {
+        "id": "549",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:Iceon)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "549",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "f7b3f68dd68ad199",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "03102",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 549,
+      "difficulty": "MAS",
+      "title": "色は匂へど散りぬるを",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "03102",
+      "old_lib_path": "03/03102mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "03102",
+      "lib": {
+        "id": "549",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:Iceon)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "549",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "f7b3f68dd68ad199",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "03102",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 574,
+      "difficulty": "ULT",
+      "title": "ネ！コ！",
+      "artist": "パトリシア・オブ・エンド(CV：高森奈津美)、黒木 未知(CV：仙台エリ)、夕莉 シャチ(CV：浅川悠)、明日原 ユウキ(CV：種﨑敦美)「ノラと皇女と野良猫ハート」",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "03096",
+      "old_lib_path": "ult/03096ult",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "03096",
+      "lib": {
+        "id": "574",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "574",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "607ca2c33ab36784",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "03096",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 357,
+            "source": 358
+          },
+          "air": {
+            "seed": 747,
+            "source": 746
+          }
+        }
+      }
+    },
+    {
+      "song_id": 632,
+      "difficulty": "MAS",
+      "title": "つるぺったん",
+      "artist": "Silver Forest",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "03184",
+      "old_lib_path": "03/03184mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "03184",
+      "lib": {
+        "id": "632",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "632",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "5fb48eded517775f",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "03184",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 202,
+            "source": 204
+          },
+          "air": {
+            "seed": 617,
+            "source": 615
+          }
+        }
+      }
+    },
+    {
+      "song_id": 825,
+      "difficulty": "MAS",
+      "title": "サヴァイバル・キリング・メーカー",
+      "artist": "じーざす（ワンダフル☆オポチュニティ！） ft.96猫",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "05018",
+      "old_lib_path": "05/05018mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "05018",
+      "lib": {
+        "id": "825",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "825",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "7590b1efb7c24443",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "05018",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 1009,
+            "source": 1008
+          },
+          "air": {
+            "seed": 516,
+            "source": 517
+          }
+        }
+      }
+    },
+    {
+      "song_id": 1038,
+      "difficulty": "MAS",
+      "title": "Technicians High",
+      "artist": "HiTECH NINJA",
+      "eligible": true,
+      "legacy_active_reason": "shared_view_id",
+      "legacy_conflict": false,
+      "seed_view_id": "07120",
+      "old_lib_path": "07/07120mst",
+      "old_lib_other_claimants": [
+        2946
+      ],
+      "current_lib_chart": "07120",
+      "lib": {
+        "id": "1038",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "1038",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "7390499dbe865f50",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "07120",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 1073,
+      "difficulty": "EXP",
+      "title": "ポーカーフェイス",
+      "artist": "少女フラクタル",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "06086",
+      "old_lib_path": "06/06086exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "06086",
+      "lib": {
+        "id": "1073",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:HiZuMi、奥山ナマリ)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "1073",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "125005e6d9a95f89",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "06086",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 1073,
+      "difficulty": "MAS",
+      "title": "ポーカーフェイス",
+      "artist": "少女フラクタル",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "06086",
+      "old_lib_path": "06/06086mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "06086",
+      "lib": {
+        "id": "1073",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:HiZuMi、奥山ナマリ)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "1073",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "125005e6d9a95f89",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "06086",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2064,
+      "difficulty": "EXP",
+      "title": "ピュグマリオンの咒文",
+      "artist": "アリスシャッハと魔法の楽団",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "07056",
+      "old_lib_path": "07/07056exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "07056",
+      "lib": {
+        "id": "2064",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2064",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "01b34477624dacfb",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "07056",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 292,
+            "source": 296
+          },
+          "air": {
+            "seed": 220,
+            "source": 216
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2093,
+      "difficulty": "EXP",
+      "title": "《偏愛》 ～ Shattered Memories",
+      "artist": "3R2",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "07090",
+      "old_lib_path": "07/07090exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "07090",
+      "lib": {
+        "id": "2093",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2093",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "5e22330e622776f7",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "07090",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 753,
+            "source": 414
+          },
+          "hold": {
+            "seed": 414,
+            "source": 753
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2096,
+      "difficulty": "MAS",
+      "title": "ヒバリ",
+      "artist": "HIMEHINA",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "07099",
+      "old_lib_path": "07/07099mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "07099",
+      "lib": {
+        "id": "2096",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2096",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "660741f720f3b7da",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "07099",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 183,
+            "source": 185
+          },
+          "air": {
+            "seed": 426,
+            "source": 424
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2115,
+      "difficulty": "MAS",
+      "title": "#FairyJoke",
+      "artist": "uno (IOSYS)",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "07082",
+      "old_lib_path": "07/07082mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "07082",
+      "lib": {
+        "id": "2115",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2115",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "0975637e543923cc",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "07082",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 838,
+            "source": 842
+          },
+          "air": {
+            "seed": 382,
+            "source": 378
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2127,
+      "difficulty": "MAS",
+      "title": "プナイプナイたいそう",
+      "artist": "立秋 feat.ちょこ",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "07095",
+      "old_lib_path": "07/07095mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "07095",
+      "lib": {
+        "id": "2127",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2127",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "b8e3b295153c772f",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "07095",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 267,
+            "source": 271
+          },
+          "air": {
+            "seed": 221,
+            "source": 217
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2170,
+      "difficulty": "MAS",
+      "title": "ヤミツキ",
+      "artist": "MARETU",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "07107",
+      "old_lib_path": "07/07107mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "07107",
+      "lib": {
+        "id": "2170",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2170",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "b8c1e9c32ced9a7a",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "07107",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 303,
+            "source": 307
+          },
+          "air": {
+            "seed": 593,
+            "source": 589
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2187,
+      "difficulty": "MAS",
+      "title": "タイムカプセル",
+      "artist": "天月-あまつき-",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "07153",
+      "old_lib_path": "07/07153mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "07153",
+      "lib": {
+        "id": "2187",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2187",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "fc7745d25e15a0fc",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "07153",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 728,
+            "source": 702
+          },
+          "flick": {
+            "seed": 74,
+            "source": 100
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2203,
+      "difficulty": "EXP",
+      "title": "エバ",
+      "artist": "柊キライ",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "07176",
+      "old_lib_path": "07/07176exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "07176",
+      "lib": {
+        "id": "2203",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2203",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "341ff282f3441ae5",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "07176",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 229,
+            "source": 228
+          },
+          "air": {
+            "seed": 553,
+            "source": 554
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2253,
+      "difficulty": "MAS",
+      "title": "レッド・ルーラー",
+      "artist": "ドーラ × sasakure.UK",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08040",
+      "old_lib_path": "08/08040mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08040",
+      "lib": {
+        "id": "2253",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2253",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "b1acb4493d7df7bb",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08040",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 980,
+            "source": 955
+          },
+          "air": {
+            "seed": 591,
+            "source": 616
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2272,
+      "difficulty": "EXP",
+      "title": "ミラージュ・フレイグランス",
+      "artist": "Sound piercer “Espitz”",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08021",
+      "old_lib_path": "08/08021exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08021",
+      "lib": {
+        "id": "2272",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2272",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "eaa050e82520aed9",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08021",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 786,
+            "source": 787
+          },
+          "air": {
+            "seed": 286,
+            "source": 285
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2285,
+      "difficulty": "MAS",
+      "title": "Revived",
+      "artist": "UNDEAD CORPORATION",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08033",
+      "old_lib_path": "08/08033mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08033",
+      "lib": {
+        "id": "2285",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2285",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "2f8e097f13ff7318",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08033",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 1183,
+            "source": 1178
+          },
+          "flick": {
+            "seed": 63,
+            "source": 68
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2354,
+      "difficulty": "MAS",
+      "title": "月の光",
+      "artist": "大国奏音「原曲:ドビュッシー」",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08104",
+      "old_lib_path": "08/08104mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08104",
+      "lib": {
+        "id": "2354",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2354",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "98779fcb0e4d7912",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08104",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "hold": {
+            "seed": 937,
+            "source": 938
+          },
+          "slide": {
+            "seed": 905,
+            "source": 904
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2394,
+      "difficulty": "MAS",
+      "title": "サラマンダー",
+      "artist": "DECO*27",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08125",
+      "old_lib_path": "08/08125mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08125",
+      "lib": {
+        "id": "2394",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2394",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "4ef16b4b54dd1081",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08125",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "air": {
+            "seed": 422,
+            "source": 423
+          },
+          "flick": {
+            "seed": 74,
+            "source": 73
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2400,
+      "difficulty": "MAS",
+      "title": "LAMIA",
+      "artist": "BlackY",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08131",
+      "old_lib_path": "08/08131mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08131",
+      "lib": {
+        "id": "2400",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2400",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "51961de010178637",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08131",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 1341,
+            "source": 1340
+          },
+          "slide": {
+            "seed": 539,
+            "source": 540
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2408,
+      "difficulty": "MAS",
+      "title": "プライマリー進化論",
+      "artist": "HaNaMiNa feat.芒崎 奏",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08128",
+      "old_lib_path": "08/08128mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08128",
+      "lib": {
+        "id": "2408",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2408",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "8010fbfad70f84aa",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08128",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 758,
+            "source": 756
+          },
+          "flick": {
+            "seed": 66,
+            "source": 68
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2412,
+      "difficulty": "EXP",
+      "title": "幻想症候群",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08139",
+      "old_lib_path": "08/08139exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08139",
+      "lib": {
+        "id": "2412",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:Iceon)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "2412",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "2248fd82829261bd",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08139",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2412,
+      "difficulty": "MAS",
+      "title": "幻想症候群",
+      "artist": "幽閉サテライト",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08139",
+      "old_lib_path": "08/08139mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08139",
+      "lib": {
+        "id": "2412",
+        "status": "conflict",
+        "reason": "lib_metadata_mismatch",
+        "source_artist": "幽閉サテライト(Produce:嵯峨飛鳥 Arranged:Iceon)",
+        "note_differences": {}
+      },
+      "lib_statistics": {
+        "id": "2412",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "2248fd82829261bd",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08139",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2422,
+      "difficulty": "MAS",
+      "title": "Hydra",
+      "artist": "James Landino X Akira Complex「Cytus Ⅱ」",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08153",
+      "old_lib_path": "08/08153mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08153",
+      "lib": {
+        "id": "2422",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2422",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "5ac983ed240b2bbe",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08153",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 1114,
+            "source": 1112
+          },
+          "flick": {
+            "seed": 121,
+            "source": 123
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2467,
+      "difficulty": "MAS",
+      "title": "Regulus",
+      "artist": "お月さま交響曲",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08197",
+      "old_lib_path": "08/08197mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08197",
+      "lib": {
+        "id": "2467",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2467",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "e8bf7fd647548024",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08197",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 837,
+            "source": 838
+          },
+          "hold": {
+            "seed": 192,
+            "source": 194
+          },
+          "air": {
+            "seed": 949,
+            "source": 946
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2475,
+      "difficulty": "MAS",
+      "title": "Chaotic Ørder",
+      "artist": "TAG VS Kai",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "08204",
+      "old_lib_path": "08/08204mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "08204",
+      "lib": {
+        "id": "2475",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2475",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "13da34626f1109ad",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "08204",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 386,
+            "source": 388
+          },
+          "air": {
+            "seed": 429,
+            "source": 427
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2497,
+      "difficulty": "EXP",
+      "title": "アイデン貞貞メルトダウン",
+      "artist": "えなこ feat. P丸様。「お兄ちゃんはおしまい！」",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "09040",
+      "old_lib_path": "09/09040exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": null,
+      "lib": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_lib_chart"
+      },
+      "lib_statistics": {
+        "id": "2497",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "eb13766a1f458d2e",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "09040",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2497,
+      "difficulty": "MAS",
+      "title": "アイデン貞貞メルトダウン",
+      "artist": "えなこ feat. P丸様。「お兄ちゃんはおしまい！」",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "09040",
+      "old_lib_path": "09/09040mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": null,
+      "lib": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_lib_chart"
+      },
+      "lib_statistics": {
+        "id": "2497",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "eb13766a1f458d2e",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "09040",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 183,
+            "source": 187
+          },
+          "air": {
+            "seed": 355,
+            "source": 351
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2596,
+      "difficulty": "EXP",
+      "title": "The Greatest Night",
+      "artist": "御形 アリシアナ(CV:福原 綾香)",
+      "eligible": true,
+      "legacy_active_reason": "shared_view_id",
+      "legacy_conflict": false,
+      "seed_view_id": "09102",
+      "old_lib_path": "09/09102exp",
+      "old_lib_other_claimants": [
+        2948
+      ],
+      "current_lib_chart": "09102",
+      "lib": {
+        "id": "2596",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2596",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "d45b5ef5b1944039",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "09102",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2604,
+      "difficulty": "EXP",
+      "title": "わたしはオッセルヴァトリーチェ！",
+      "artist": "アオワイファイ feat.秋山雫",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "09109",
+      "old_lib_path": "09/09119exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "09109",
+      "lib": {
+        "id": "2604",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2604",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "0ceba522c51f2246",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "09109",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2604,
+      "difficulty": "MAS",
+      "title": "わたしはオッセルヴァトリーチェ！",
+      "artist": "アオワイファイ feat.秋山雫",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "09109",
+      "old_lib_path": "09/09119mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "09109",
+      "lib": {
+        "id": "2604",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2604",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "0ceba522c51f2246",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "09109",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2612,
+      "difficulty": "EXP",
+      "title": "DRE4M1N9",
+      "artist": "Lamanya",
+      "eligible": true,
+      "legacy_active_reason": "shared_view_id",
+      "legacy_conflict": false,
+      "seed_view_id": "09119",
+      "old_lib_path": "09/09119exp",
+      "old_lib_other_claimants": [
+        2604
+      ],
+      "current_lib_chart": "09119",
+      "lib": {
+        "id": "2612",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2612",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "121fc7216c13227a",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "09119",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2612,
+      "difficulty": "MAS",
+      "title": "DRE4M1N9",
+      "artist": "Lamanya",
+      "eligible": true,
+      "legacy_active_reason": "shared_view_id",
+      "legacy_conflict": false,
+      "seed_view_id": "09119",
+      "old_lib_path": "09/09119mst",
+      "old_lib_other_claimants": [
+        2604
+      ],
+      "current_lib_chart": "09119",
+      "lib": {
+        "id": "2612",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2612",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "121fc7216c13227a",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "09119",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2614,
+      "difficulty": "MAS",
+      "title": "Malleus Maleficarum",
+      "artist": "Felysrator",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "09121",
+      "old_lib_path": "09/09121mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "09121",
+      "lib": {
+        "id": "2614",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2614",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "ffe03695257a1238",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "09121",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "hold": {
+            "seed": 428,
+            "source": 429
+          },
+          "air": {
+            "seed": 418,
+            "source": 417
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2630,
+      "difficulty": "EXP",
+      "title": "迷星叫",
+      "artist": "MyGO!!!!!",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "09143",
+      "old_lib_path": "09/09143exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "09143",
+      "lib": {
+        "id": "2630",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2630",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "d3eec6c11a5e3e38",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "09143",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 528,
+            "source": 525
+          }
+        }
+      }
+    },
+    {
+      "song_id": 2663,
+      "difficulty": "EXP",
+      "title": "Flower",
+      "artist": "曲：白戸佑輔(Dream Monster)／歌：ASTERISM [星咲 あかり(CV：赤尾 ひかる)、藤沢 柚子(CV：久保田 梨沙)、三角 葵(CV：春野 杏)]",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "09167",
+      "old_lib_path": "01/01039exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "09167",
+      "lib": {
+        "id": "2663",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2663",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "a183e9456579b201",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "09167",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2792,
+      "difficulty": "EXP",
+      "title": "Help me, ERINNNNNN!!",
+      "artist": "ビートまりお",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "10084",
+      "old_lib_path": "01/01034exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "10084",
+      "lib": {
+        "id": "2792",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2792",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "f35d3a30e8dac820",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "10084",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2844,
+      "difficulty": "MAS",
+      "title": "あの日、あの部屋で、あったこと",
+      "artist": "wotaku feat. SHIKI",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "10133",
+      "old_lib_path": "10/10133mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "10133",
+      "lib": {
+        "id": "2844",
+        "status": "conflict",
+        "reason": "lib_notes_mismatch",
+        "note_differences": {
+          "tap": {
+            "seed": 1406,
+            "source": 1405
+          },
+          "slide": {
+            "seed": 282,
+            "source": 281
+          },
+          "air": {
+            "seed": 194,
+            "source": 196
+          }
+        }
+      },
+      "lib_statistics": {
+        "id": "2844",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "2d61528e569039d4",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "10133",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2864,
+      "difficulty": "EXP",
+      "title": "きゅびずむ",
+      "artist": "超てんちゃん",
+      "eligible": true,
+      "legacy_active_reason": "shared_view_id",
+      "legacy_conflict": false,
+      "seed_view_id": "10138",
+      "old_lib_path": "10/10138exp",
+      "old_lib_other_claimants": [
+        2865
+      ],
+      "current_lib_chart": "10138",
+      "lib": {
+        "id": "2864",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2864",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "6bfa699ef2127402",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "10138",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2865,
+      "difficulty": "EXP",
+      "title": "きゅびびびびずむ",
+      "artist": "超てんちゃん",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "10139",
+      "old_lib_path": "10/10138exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "10139",
+      "lib": {
+        "id": "2865",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2865",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "127aa0a38e55f141",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "10139",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2946,
+      "difficulty": "MAS",
+      "title": "Chasing destiny",
+      "artist": "涼宮ハルヒ(CV.平野綾)",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "10229",
+      "old_lib_path": "07/07120mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "10229",
+      "lib": {
+        "id": "2946",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2946",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "0217de014fe86349",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "10229",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2948,
+      "difficulty": "EXP",
+      "title": "THE TRiANGLE",
+      "artist": "Yuta Imai",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "10232",
+      "old_lib_path": "09/09102exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "10232",
+      "lib": {
+        "id": "2948",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "2948",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "b6144bf73037e116",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "10232",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 2966,
+      "difficulty": "MAS",
+      "title": "月葬",
+      "artist": "黒魔 × rintaro soma",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "10250",
+      "old_lib_path": "10/10250mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "10250",
+      "lib": {
+        "id": "2966",
+        "status": "conflict",
+        "reason": "lib_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 680,
+            "source": 678
+          },
+          "air": {
+            "seed": 771,
+            "source": 773
+          }
+        }
+      },
+      "lib_statistics": {
+        "id": "2966",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "47ee8e8878f5fb30",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "10250",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3030,
+      "difficulty": "MAS",
+      "title": "チュウニペンギンのテーマ～左下より愛をこめて～",
+      "artist": "cosMo＠暴走P",
+      "eligible": true,
+      "legacy_active_reason": null,
+      "legacy_conflict": false,
+      "seed_view_id": "11028",
+      "old_lib_path": "11/11028mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "11028",
+      "lib": {
+        "id": "3030",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3030",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "b605bdb712613a6c",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11028",
+        "status": "conflict",
+        "reason": "view_notes_mismatch",
+        "note_differences": {
+          "slide": {
+            "seed": 225,
+            "source": 226
+          },
+          "flick": {
+            "seed": 196,
+            "source": 195
+          }
+        }
+      }
+    },
+    {
+      "song_id": 3031,
+      "difficulty": "EXP",
+      "title": "シャオシャオ蘭々♪",
+      "artist": "いずれ菖蒲か杜若",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11030",
+      "old_lib_path": "11/11029exp",
+      "old_lib_other_claimants": [
+        3032
+      ],
+      "current_lib_chart": "11030",
+      "lib": {
+        "id": "3031",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3031",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "53e71ec0f0eaf700",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11030",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3031,
+      "difficulty": "MAS",
+      "title": "シャオシャオ蘭々♪",
+      "artist": "いずれ菖蒲か杜若",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11030",
+      "old_lib_path": "11/11029mst",
+      "old_lib_other_claimants": [
+        3032
+      ],
+      "current_lib_chart": "11030",
+      "lib": {
+        "id": "3031",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3031",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "53e71ec0f0eaf700",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11030",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3032,
+      "difficulty": "EXP",
+      "title": "偉大なる悪魔は実は大天使パトラちゃん様なのだ！",
+      "artist": "周防パトラ",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11031",
+      "old_lib_path": "11/11030exp",
+      "old_lib_other_claimants": [
+        3033
+      ],
+      "current_lib_chart": "11031",
+      "lib": {
+        "id": "3032",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3032",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "115db93939c99601",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11031",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3032,
+      "difficulty": "MAS",
+      "title": "偉大なる悪魔は実は大天使パトラちゃん様なのだ！",
+      "artist": "周防パトラ",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11031",
+      "old_lib_path": "11/11030mst",
+      "old_lib_other_claimants": [
+        3033
+      ],
+      "current_lib_chart": "11031",
+      "lib": {
+        "id": "3032",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3032",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "115db93939c99601",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11031",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3033,
+      "difficulty": "EXP",
+      "title": "ウニ",
+      "artist": "Adeliae",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11032",
+      "old_lib_path": "11/11031exp",
+      "old_lib_other_claimants": [
+        3034
+      ],
+      "current_lib_chart": "11032",
+      "lib": {
+        "id": "3033",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3033",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "1cacdc2fdfa8536f",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11032",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3033,
+      "difficulty": "MAS",
+      "title": "ウニ",
+      "artist": "Adeliae",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11032",
+      "old_lib_path": "11/11031mst",
+      "old_lib_other_claimants": [
+        3034
+      ],
+      "current_lib_chart": "11032",
+      "lib": {
+        "id": "3033",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3033",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "1cacdc2fdfa8536f",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11032",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3034,
+      "difficulty": "EXP",
+      "title": "ウニの歌(Nanoru Naganai Remix)",
+      "artist": "作詞・作曲・編曲・ボーカル：周防パトラ　アレンジ：Nanoru Naganai",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11033",
+      "old_lib_path": "11/11032exp",
+      "old_lib_other_claimants": [
+        3035
+      ],
+      "current_lib_chart": "11033",
+      "lib": {
+        "id": "3034",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3034",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "8f3758074c29182a",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11033",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3034,
+      "difficulty": "MAS",
+      "title": "ウニの歌(Nanoru Naganai Remix)",
+      "artist": "作詞・作曲・編曲・ボーカル：周防パトラ　アレンジ：Nanoru Naganai",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11033",
+      "old_lib_path": "11/11032mst",
+      "old_lib_other_claimants": [
+        3035
+      ],
+      "current_lib_chart": "11033",
+      "lib": {
+        "id": "3034",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3034",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "8f3758074c29182a",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11033",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3035,
+      "difficulty": "EXP",
+      "title": "ときめき★メテオストライク",
+      "artist": "水無瀬ミナミ (CV.田村ゆかり)「銀河特急 ミルキー☆サブウェイ」",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11034",
+      "old_lib_path": "11/11033exp",
+      "old_lib_other_claimants": [
+        3036
+      ],
+      "current_lib_chart": "11034",
+      "lib": {
+        "id": "3035",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3035",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "90ff09e7600b62bc",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11034",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3035,
+      "difficulty": "MAS",
+      "title": "ときめき★メテオストライク",
+      "artist": "水無瀬ミナミ (CV.田村ゆかり)「銀河特急 ミルキー☆サブウェイ」",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11034",
+      "old_lib_path": "11/11033mst",
+      "old_lib_other_claimants": [
+        3036
+      ],
+      "current_lib_chart": "11034",
+      "lib": {
+        "id": "3035",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3035",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "90ff09e7600b62bc",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11034",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3036,
+      "difficulty": "EXP",
+      "title": "幕を下ろそう、パレードへ",
+      "artist": "海茶、多良レイト",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11035",
+      "old_lib_path": "11/11034exp",
+      "old_lib_other_claimants": [
+        3037
+      ],
+      "current_lib_chart": "11035",
+      "lib": {
+        "id": "3036",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3036",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "0a0788669ecffe2c",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11035",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3036,
+      "difficulty": "MAS",
+      "title": "幕を下ろそう、パレードへ",
+      "artist": "海茶、多良レイト",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11035",
+      "old_lib_path": "11/11034mst",
+      "old_lib_other_claimants": [
+        3037
+      ],
+      "current_lib_chart": "11035",
+      "lib": {
+        "id": "3036",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3036",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "0a0788669ecffe2c",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11035",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3037,
+      "difficulty": "EXP",
+      "title": "Ribbon",
+      "artist": "sabio/高村風太",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11036",
+      "old_lib_path": "11/11035exp",
+      "old_lib_other_claimants": [
+        3041
+      ],
+      "current_lib_chart": "11036",
+      "lib": {
+        "id": "3037",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3037",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "c0c00c66f5c1b391",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11036",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3037,
+      "difficulty": "MAS",
+      "title": "Ribbon",
+      "artist": "sabio/高村風太",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11036",
+      "old_lib_path": "11/11035mst",
+      "old_lib_other_claimants": [
+        3041
+      ],
+      "current_lib_chart": "11036",
+      "lib": {
+        "id": "3037",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3037",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "c0c00c66f5c1b391",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11036",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3040,
+      "difficulty": "EXP",
+      "title": "E.V.E",
+      "artist": "SOMON",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11040",
+      "old_lib_path": "11/11039exp",
+      "old_lib_other_claimants": [
+        3060
+      ],
+      "current_lib_chart": "11040",
+      "lib": {
+        "id": "3040",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3040",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "c8c6bc9f1c2dadfa",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11040",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3040,
+      "difficulty": "MAS",
+      "title": "E.V.E",
+      "artist": "SOMON",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11040",
+      "old_lib_path": "11/11039mst",
+      "old_lib_other_claimants": [
+        3060
+      ],
+      "current_lib_chart": "11040",
+      "lib": {
+        "id": "3040",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3040",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "c8c6bc9f1c2dadfa",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11040",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3041,
+      "difficulty": "EXP",
+      "title": "Glitch Street",
+      "artist": "KARUT「ブルーアーカイブ -Blue Archive-」",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "11037",
+      "old_lib_path": "11/11036exp",
+      "old_lib_other_claimants": [
+        3042
+      ],
+      "current_lib_chart": "11037",
+      "lib": {
+        "id": "3041",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3041",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "f809c3015a395316",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11037",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3041,
+      "difficulty": "MAS",
+      "title": "Glitch Street",
+      "artist": "KARUT「ブルーアーカイブ -Blue Archive-」",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "11037",
+      "old_lib_path": "11/11036mst",
+      "old_lib_other_claimants": [
+        3042
+      ],
+      "current_lib_chart": "11037",
+      "lib": {
+        "id": "3041",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3041",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "f809c3015a395316",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11037",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3042,
+      "difficulty": "EXP",
+      "title": "Bunny Bunny Carrot Carrot",
+      "artist": "Mitsukiyo「ブルーアーカイブ -Blue Archive-」",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "11038",
+      "old_lib_path": "11/11037exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "11038",
+      "lib": {
+        "id": "3042",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3042",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "5f01c228de9b0b51",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11038",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3042,
+      "difficulty": "MAS",
+      "title": "Bunny Bunny Carrot Carrot",
+      "artist": "Mitsukiyo「ブルーアーカイブ -Blue Archive-」",
+      "eligible": true,
+      "legacy_active_reason": "different_view_id",
+      "legacy_conflict": true,
+      "seed_view_id": "11038",
+      "old_lib_path": "11/11037mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "11038",
+      "lib": {
+        "id": "3042",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3042",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "5f01c228de9b0b51",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11038",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3043,
+      "difficulty": "EXP",
+      "title": "Prismatic Theory",
+      "artist": "荒谷サトル",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11051",
+      "old_lib_path": "11/11050exp",
+      "old_lib_other_claimants": [
+        3044
+      ],
+      "current_lib_chart": "11051",
+      "lib": {
+        "id": "3043",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3043",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "3c2da51cde1f444b",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11051",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3043,
+      "difficulty": "MAS",
+      "title": "Prismatic Theory",
+      "artist": "荒谷サトル",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11051",
+      "old_lib_path": "11/11050mst",
+      "old_lib_other_claimants": [
+        3044
+      ],
+      "current_lib_chart": "11051",
+      "lib": {
+        "id": "3043",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3043",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "3c2da51cde1f444b",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11051",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3044,
+      "difficulty": "EXP",
+      "title": "Knockout Ravebox",
+      "artist": "Hommarju",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11052",
+      "old_lib_path": "11/11051exp",
+      "old_lib_other_claimants": [
+        3045
+      ],
+      "current_lib_chart": "11052",
+      "lib": {
+        "id": "3044",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3044",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "3a27c51f308360c1",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11052",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3044,
+      "difficulty": "MAS",
+      "title": "Knockout Ravebox",
+      "artist": "Hommarju",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11052",
+      "old_lib_path": "11/11051mst",
+      "old_lib_other_claimants": [
+        3045
+      ],
+      "current_lib_chart": "11052",
+      "lib": {
+        "id": "3044",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3044",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "3a27c51f308360c1",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11052",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3045,
+      "difficulty": "EXP",
+      "title": "アンサレステラー",
+      "artist": "花徒めと",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11053",
+      "old_lib_path": "11/11052exp",
+      "old_lib_other_claimants": [
+        3046
+      ],
+      "current_lib_chart": "11053",
+      "lib": {
+        "id": "3045",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3045",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "649bc52afe53e3eb",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11053",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3045,
+      "difficulty": "MAS",
+      "title": "アンサレステラー",
+      "artist": "花徒めと",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11053",
+      "old_lib_path": "11/11052mst",
+      "old_lib_other_claimants": [
+        3046
+      ],
+      "current_lib_chart": "11053",
+      "lib": {
+        "id": "3045",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3045",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "649bc52afe53e3eb",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11053",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3046,
+      "difficulty": "EXP",
+      "title": "[IMPERIALDISORDER]",
+      "artist": "Blacklolita",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11054",
+      "old_lib_path": "11/11053exp",
+      "old_lib_other_claimants": [
+        3057
+      ],
+      "current_lib_chart": "11054",
+      "lib": {
+        "id": "3046",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3046",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "2166586d344f4fbc",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11054",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3046,
+      "difficulty": "MAS",
+      "title": "[IMPERIALDISORDER]",
+      "artist": "Blacklolita",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11054",
+      "old_lib_path": "11/11053mst",
+      "old_lib_other_claimants": [
+        3057
+      ],
+      "current_lib_chart": "11054",
+      "lib": {
+        "id": "3046",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3046",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "2166586d344f4fbc",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11054",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3047,
+      "difficulty": "EXP",
+      "title": "Smell of the Game",
+      "artist": "NAOKI「GUILTY GEAR -STRIVE-」",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11045",
+      "old_lib_path": "11/11044exp",
+      "old_lib_other_claimants": [
+        3048
+      ],
+      "current_lib_chart": "11045",
+      "lib": {
+        "id": "3047",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3047",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "76ef261fe9e6530b",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11045",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3047,
+      "difficulty": "MAS",
+      "title": "Smell of the Game",
+      "artist": "NAOKI「GUILTY GEAR -STRIVE-」",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11045",
+      "old_lib_path": "11/11044mst",
+      "old_lib_other_claimants": [
+        3048
+      ],
+      "current_lib_chart": "11045",
+      "lib": {
+        "id": "3047",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3047",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "76ef261fe9e6530b",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11045",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3048,
+      "difficulty": "EXP",
+      "title": "Find Your One Way",
+      "artist": "NAOKI「GUILTY GEAR -STRIVE-」",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11046",
+      "old_lib_path": "11/11045exp",
+      "old_lib_other_claimants": [
+        3049
+      ],
+      "current_lib_chart": "11046",
+      "lib": {
+        "id": "3048",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3048",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "9791e79f176e50a9",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11046",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3048,
+      "difficulty": "MAS",
+      "title": "Find Your One Way",
+      "artist": "NAOKI「GUILTY GEAR -STRIVE-」",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11046",
+      "old_lib_path": "11/11045mst",
+      "old_lib_other_claimants": [
+        3049
+      ],
+      "current_lib_chart": "11046",
+      "lib": {
+        "id": "3048",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3048",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "9791e79f176e50a9",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11046",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3049,
+      "difficulty": "EXP",
+      "title": "Drift",
+      "artist": "NAOKI「GUILTY GEAR -STRIVE-」",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11047",
+      "old_lib_path": "11/11046exp",
+      "old_lib_other_claimants": [
+        3050
+      ],
+      "current_lib_chart": "11047",
+      "lib": {
+        "id": "3049",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3049",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "f58207f386b33924",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11047",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3049,
+      "difficulty": "MAS",
+      "title": "Drift",
+      "artist": "NAOKI「GUILTY GEAR -STRIVE-」",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11047",
+      "old_lib_path": "11/11046mst",
+      "old_lib_other_claimants": [
+        3050
+      ],
+      "current_lib_chart": "11047",
+      "lib": {
+        "id": "3049",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3049",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "f58207f386b33924",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11047",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3050,
+      "difficulty": "EXP",
+      "title": "The Disaster of Passion",
+      "artist": "AISHA「GUILTY GEAR -STRIVE-」",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11048",
+      "old_lib_path": "11/11047exp",
+      "old_lib_other_claimants": [
+        3051
+      ],
+      "current_lib_chart": "11048",
+      "lib": {
+        "id": "3050",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3050",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "76d1742779149f74",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11048",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3050,
+      "difficulty": "MAS",
+      "title": "The Disaster of Passion",
+      "artist": "AISHA「GUILTY GEAR -STRIVE-」",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11048",
+      "old_lib_path": "11/11047mst",
+      "old_lib_other_claimants": [
+        3051
+      ],
+      "current_lib_chart": "11048",
+      "lib": {
+        "id": "3050",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3050",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "76d1742779149f74",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11048",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3051,
+      "difficulty": "EXP",
+      "title": "JACKY [Remix]",
+      "artist": "バーチャファイター",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11049",
+      "old_lib_path": "11/11048exp",
+      "old_lib_other_claimants": [
+        3086
+      ],
+      "current_lib_chart": "11049",
+      "lib": {
+        "id": "3051",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3051",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "484abfdfed1f03b7",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11049",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3051,
+      "difficulty": "MAS",
+      "title": "JACKY [Remix]",
+      "artist": "バーチャファイター",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11049",
+      "old_lib_path": "11/11048mst",
+      "old_lib_other_claimants": [
+        3086
+      ],
+      "current_lib_chart": "11049",
+      "lib": {
+        "id": "3051",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3051",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "484abfdfed1f03b7",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11049",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3056,
+      "difficulty": "EXP",
+      "title": "コトバノ廃都",
+      "artist": "ぽりふぉ(PolyphonicBranch) feat. 松下",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11044",
+      "old_lib_path": "11/11043exp",
+      "old_lib_other_claimants": [
+        3047
+      ],
+      "current_lib_chart": "11044",
+      "lib": {
+        "id": "3056",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3056",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "4c73cf9bf9072880",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11044",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3056,
+      "difficulty": "MAS",
+      "title": "コトバノ廃都",
+      "artist": "ぽりふぉ(PolyphonicBranch) feat. 松下",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11044",
+      "old_lib_path": "11/11043mst",
+      "old_lib_other_claimants": [
+        3047
+      ],
+      "current_lib_chart": "11044",
+      "lib": {
+        "id": "3056",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3056",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "4c73cf9bf9072880",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11044",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3057,
+      "difficulty": "EXP",
+      "title": "Your Reality (Kenji Mizuno Remix)",
+      "artist": "Dan Salvato／水野健治",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11055",
+      "old_lib_path": "11/11054exp",
+      "old_lib_other_claimants": [
+        3058
+      ],
+      "current_lib_chart": "11055",
+      "lib": {
+        "id": "3057",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3057",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "d436c4d71be47713",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11055",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3057,
+      "difficulty": "MAS",
+      "title": "Your Reality (Kenji Mizuno Remix)",
+      "artist": "Dan Salvato／水野健治",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11055",
+      "old_lib_path": "11/11054mst",
+      "old_lib_other_claimants": [
+        3058
+      ],
+      "current_lib_chart": "11055",
+      "lib": {
+        "id": "3057",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3057",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "d436c4d71be47713",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11055",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3058,
+      "difficulty": "EXP",
+      "title": "LaVI-Bavellabion",
+      "artist": "三木谷奈々 SLAVE.V-V-R",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11056",
+      "old_lib_path": "11/11055exp",
+      "old_lib_other_claimants": [
+        3059
+      ],
+      "current_lib_chart": "11056",
+      "lib": {
+        "id": "3058",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3058",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "eabeb138e8f9bcd6",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11056",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3058,
+      "difficulty": "MAS",
+      "title": "LaVI-Bavellabion",
+      "artist": "三木谷奈々 SLAVE.V-V-R",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11056",
+      "old_lib_path": "11/11055mst",
+      "old_lib_other_claimants": [
+        3059
+      ],
+      "current_lib_chart": "11056",
+      "lib": {
+        "id": "3058",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3058",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "eabeb138e8f9bcd6",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11056",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3059,
+      "difficulty": "EXP",
+      "title": "奇々解体",
+      "artist": "MURASAKI/かたたかんな",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11057",
+      "old_lib_path": "11/11056exp",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "11057",
+      "lib": {
+        "id": "3059",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3059",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "f8b8528a47a9402a",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11057",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3059,
+      "difficulty": "MAS",
+      "title": "奇々解体",
+      "artist": "MURASAKI/かたたかんな",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11057",
+      "old_lib_path": "11/11056mst",
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "11057",
+      "lib": {
+        "id": "3059",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3059",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "f8b8528a47a9402a",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11057",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3060,
+      "difficulty": "EXP",
+      "title": "ふわパチ星雲PTL-3",
+      "artist": "海茶、多良レイト feat. 桃寝ちのい",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11041",
+      "old_lib_path": "11/11040exp",
+      "old_lib_other_claimants": [
+        3061
+      ],
+      "current_lib_chart": "11041",
+      "lib": {
+        "id": "3060",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3060",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "0add825ecabbff2d",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11041",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3060,
+      "difficulty": "MAS",
+      "title": "ふわパチ星雲PTL-3",
+      "artist": "海茶、多良レイト feat. 桃寝ちのい",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11041",
+      "old_lib_path": "11/11040mst",
+      "old_lib_other_claimants": [
+        3061
+      ],
+      "current_lib_chart": "11041",
+      "lib": {
+        "id": "3060",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3060",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "0add825ecabbff2d",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11041",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3061,
+      "difficulty": "EXP",
+      "title": "Fox Hunt",
+      "artist": "よしぶる feat.街風めい",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11042",
+      "old_lib_path": "11/11041exp",
+      "old_lib_other_claimants": [
+        3063
+      ],
+      "current_lib_chart": "11042",
+      "lib": {
+        "id": "3061",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3061",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "a2feb3f6f81cfee4",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11042",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3061,
+      "difficulty": "MAS",
+      "title": "Fox Hunt",
+      "artist": "よしぶる feat.街風めい",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11042",
+      "old_lib_path": "11/11041mst",
+      "old_lib_other_claimants": [
+        3063
+      ],
+      "current_lib_chart": "11042",
+      "lib": {
+        "id": "3061",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3061",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "a2feb3f6f81cfee4",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11042",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3063,
+      "difficulty": "EXP",
+      "title": "命スクリプト",
+      "artist": "原口沙輔 feat.ななひら",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11043",
+      "old_lib_path": "11/11042exp",
+      "old_lib_other_claimants": [
+        3056
+      ],
+      "current_lib_chart": "11043",
+      "lib": {
+        "id": "3063",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3063",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "38799e088c00230b",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11043",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3063,
+      "difficulty": "MAS",
+      "title": "命スクリプト",
+      "artist": "原口沙輔 feat.ななひら",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11043",
+      "old_lib_path": "11/11042mst",
+      "old_lib_other_claimants": [
+        3056
+      ],
+      "current_lib_chart": "11043",
+      "lib": {
+        "id": "3063",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3063",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "38799e088c00230b",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11043",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3069,
+      "difficulty": "EXP",
+      "title": "狂命",
+      "artist": "Capchii feat. ChumuNote",
+      "eligible": true,
+      "legacy_active_reason": "missing_local_view",
+      "legacy_conflict": false,
+      "seed_view_id": null,
+      "old_lib_path": null,
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "11073",
+      "lib": {
+        "id": "3069",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3069",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_rec_id"
+      },
+      "sdvx": {
+        "id": "11073",
+        "status": "confirmed",
+        "reason": "verified_lib_view"
+      }
+    },
+    {
+      "song_id": 3069,
+      "difficulty": "MAS",
+      "title": "狂命",
+      "artist": "Capchii feat. ChumuNote",
+      "eligible": true,
+      "legacy_active_reason": "missing_local_view",
+      "legacy_conflict": false,
+      "seed_view_id": null,
+      "old_lib_path": null,
+      "old_lib_other_claimants": [],
+      "current_lib_chart": "11073",
+      "lib": {
+        "id": "3069",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3069",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": null,
+        "status": "missing",
+        "reason": "no_rec_id"
+      },
+      "sdvx": {
+        "id": "11073",
+        "status": "confirmed",
+        "reason": "verified_lib_view"
+      }
+    },
+    {
+      "song_id": 3086,
+      "difficulty": "EXP",
+      "title": "Colossus",
+      "artist": "加藤 浩義（ノイジークローク）",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11050",
+      "old_lib_path": "11/11049exp",
+      "old_lib_other_claimants": [
+        3043
+      ],
+      "current_lib_chart": "11050",
+      "lib": {
+        "id": "3086",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3086",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "320a13c6139f2815",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11050",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    },
+    {
+      "song_id": 3086,
+      "difficulty": "MAS",
+      "title": "Colossus",
+      "artist": "加藤 浩義（ノイジークローク）",
+      "eligible": false,
+      "legacy_active_reason": null,
+      "legacy_conflict": true,
+      "seed_view_id": "11050",
+      "old_lib_path": "11/11049mst",
+      "old_lib_other_claimants": [
+        3043
+      ],
+      "current_lib_chart": "11050",
+      "lib": {
+        "id": "3086",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "lib_statistics": {
+        "id": "3086",
+        "status": "confirmed",
+        "reason": "lib_metadata_and_notes"
+      },
+      "rec": {
+        "id": "320a13c6139f2815",
+        "status": "confirmed",
+        "reason": "local_rec_binding"
+      },
+      "sdvx": {
+        "id": "11050",
+        "status": "confirmed",
+        "reason": "verified_local_view"
+      }
+    }
+  ]
+}

@@ -1,5 +1,28 @@
 # Poopenguin updates
 
+## 2027.1 (2027-01-02)
+
+- Use the exact song ID from `/song_search` in `/song`, `/chart`, `/score`, account score searches, and `/rating_chart`. An unknown ID returns no matches.
+- Bare numbers still search for song titles. Use `id:120` for song 120 and `1` for the song titled "1".
+
+- Verify chart identity before loading a chart, historical Lib statistics or Rec analysis. Unverified links no longer hide unrelated player scores.
+- Use CHUNITHM-NET for personal scores, Best 50, recent plays and daily comparisons. Imported rows remain in local storage. Your account panel offers sign-in, manual sync, score lookup, daily changes and account settings.
+- Reuse a verified song result for up to three hours. Account changes and sync invalidate it. Failed or incomplete sync keeps the last successful timestamp. Daily tracking starts with your first manual read in each day window.
+- Score cards are private and support another lookup. An unplayed difficulty points to other difficulties with records.
+
+- Choose both sources, Chunilib or Chunirec in `/rating_chart` or the distribution view on `/song`. The same analysis engine calculates observed rates and group estimates for either source when sufficient evidence is available. Each site keeps its own date and sample size.
+- Switch difficulty or source, review Rating groups, and return to the song on the same card. A late response cannot replace a newer selection. [Try the bilingual, offline preview](preview/analysis.html).
+
+- Use one sdvx.in viewer and WebP loader across chart cards and links. Mirror links follow the selected orientation. Unverified charts and HTML responses cannot be delivered as images. See [layer storage and validation](docs/CHART_LAYERS.md) for the local export API.
+
+- Choose from a private list of up to five songs per page in `/song_search`. Going back from a song restores the same page. Ambiguous matches require a choice.
+- Retry a missing song, open a blank **Another song** form from a direct score or chart, or edit the existing search from the song menu. Cancelling leaves the card open. Earlier forms cannot replace a newer choice.
+- Recheck the current NET account when committing or paging results. Superseded reads cannot publish a new sync time or a stale score. Best 50 rendering can recover from missing or damaged template caches.
+- After an explicit NET sign-in, start the next successful daily report from a new baseline. Preserve earlier pairs for the normal retention period. Regular sync and session refresh keep the baseline.
+- Use the [2027.1 offline checks](DELIVERY-2027.1.md) to verify the release files, run player scenarios and reproduce the local analysis and previews.
+
+## Previous updates
+
 Merge the files into `C:\Users\user\PycharmProjects\LB_Penguin`, preserving their paths. Restart the bot and sync its command tree through the existing administrator workflow. The extension registry includes `chunithm.dailyupdate` by default; add that key to `[cogs] enabled` if your deployment uses an explicit allowlist.
 
 ## Files

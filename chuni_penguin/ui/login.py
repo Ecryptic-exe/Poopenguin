@@ -1,4 +1,3 @@
-from collections.abc import Sequence
 from http.cookiejar import CookieJar
 from typing import TYPE_CHECKING, override
 
@@ -8,15 +7,13 @@ import httpx_aiohttp
 from discord import Interaction
 from discord.abc import MISSING
 from discord.ext.commands import Context
-from discord.utils import escape_markdown
 
 from chuni_penguin.adapters.chunithm_net._hooks import _AUTHENTICATION_URL
 from chuni_penguin.logging import logger
 from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
-from ._pagination import FormatPageReturn, PaginationView
+from ._base import MessageKwargs, PenguinView
 from .dismiss import CloseView
-from .embeds import EmbedPageSource
 from .owner_view import send_view_message
 
 if TYPE_CHECKING:
@@ -137,11 +134,7 @@ class SegaIDLoginModal(discord.ui.Modal, title="Login with SEGA ID"):
                     interaction,
                     embed=discord.Embed(
                         color=discord.Color.red(),
-                        title=ui_text(self.ctx or interaction, "Error"),
-                        description=ui_text(
-                            interaction,
-                            "Login was successful, but could not retrieve token.",
-                        ),
+                        title=ui_text(self.ctx or interaction, "Failed to login"),
                     ),
                     ephemeral=True,
                     view=CloseView(interaction.user.id, ctx=self.ctx or interaction),
@@ -153,9 +146,12 @@ class SegaIDLoginModal(discord.ui.Modal, title="Login with SEGA ID"):
             await send_view_message(
                 interaction,
                 embed=discord.Embed(
-                    color=discord.Color.green(),
-                    title=ui_text(self.ctx or interaction, "Success"),
-                    description=ui_text(self.ctx or interaction, "Login successful."),
+                    color=discord.Color.blurple(),
+                    description=t(
+                        get_chunithm_language(self.ctx or interaction),
+                        "Player card submitted for verification.",
+                        "已送出玩家卡驗證請求。",
+                    ),
                 ),
                 ephemeral=True,
                 view=CloseView(interaction.user.id, ctx=self.ctx or interaction),
@@ -173,151 +169,37 @@ class SegaIDLoginModal(discord.ui.Modal, title="Login with SEGA ID"):
         )
 
 
-class LoginWithSegaIDView(discord.ui.View):
-    def __init__(
-        self, code: str, *, owner_id: int, timeout: float | None = 180, ctx=None
-    ):
-        super().__init__(timeout=timeout)
-
+class LoginFlowView(PenguinView):
+    def __init__(self, ctx: Context, code: str, server: str | None = None):
+        super().__init__(ctx, timeout=300)
         self.code = code
-        self.ctx = ctx
         self.login_with_sega_id.label = ui_text(ctx, "Login with SEGA ID")
-        from .dismiss import ensure_close
 
-        ensure_close(self, owner_id, ctx=ctx)
+    @override
+    async def _before_start(self, *, content: str | None = None) -> MessageKwargs:
+        language = get_chunithm_language(self.ctx)
+        return {
+            "embed": discord.Embed(
+                color=discord.Color.blurple(),
+                title=t(
+                    language,
+                    "Link CHUNITHM-NET International",
+                    "連結 CHUNITHM-NET 國際版",
+                ),
+                description=t(
+                    language,
+                    "The bot handles your SEGA ID, password and any two-factor code. "
+                    "It saves a login cookie for score lookups after verifying your player card.",
+                    "Bot 會處理你的 SEGA ID、密碼及選填的二階段驗證碼。"
+                    "玩家卡驗證成功後會儲存登入 Cookie 供查分。",
+                ),
+            )
+        }
 
-    @discord.ui.button(label="Login with SEGA ID", style=discord.ButtonStyle.green)
+    @discord.ui.button(
+        label="Login with SEGA ID", style=discord.ButtonStyle.primary, row=4
+    )
     async def login_with_sega_id(self, interaction: Interaction, _: discord.ui.Button):
         await interaction.response.send_modal(
             SegaIDLoginModal(self.code, timeout=self.timeout, ctx=self.ctx)
-        )
-
-
-class LoginFlowPageSource(EmbedPageSource):
-    def __init__(self, code: str, server: str | None, ctx=None) -> None:
-        self.ctx = ctx
-        language = get_chunithm_language(ctx)
-        step_3_description = t(
-            language,
-            "**Step 3**:\n"
-            "(Save the [login bookmarklet](https://chuni-penguin.beerpsi.cc/bookmarklet/) if you haven't already.)\n\n"
-            'Run the login bookmarklet on the "Not found" page opened previously.\n\n'
-            "This script cannot access your Aime account! It can only access CHUNITHM-NET.\n"
-            "\n",
-            "**步驟 3**：\n"
-            "（如尚未儲存，請先儲存[登入書籤](https://chuni-penguin.beerpsi.cc/bookmarklet/)。）\n\n"
-            "在剛才開啟、顯示「Not found」的頁面執行登入書籤。\n\n"
-            "此腳本只能存取 CHUNITHM-NET，不能存取你的 Aime 帳號。\n\n",
-        )
-
-        if code is None or server is None:
-            step_3_description += t(
-                language,
-                "The website will display the login command. Copy it and paste it in the bot's DMs.",
-                "網站會顯示登入指令，請複製並貼到機器人的私人訊息。",
-            )
-        else:
-            step_3_description += t(
-                language,
-                f"If the website asks for a passcode, enter **{code}**.\n"
-                f"If the website asks for a server, enter **{escape_markdown(server)}**.\n",
-                f"如網站要求驗證碼，請輸入 **{code}**。\n如要求伺服器，請輸入 **{escape_markdown(server)}**。\n",
-            )
-
-        fragment = f"#otp={code}&server={server}" if server is not None else ""
-        entries: list[discord.Embed] = [
-            discord.Embed(
-                color=discord.Color.yellow(),
-                title=ui_text(getattr(self, "ctx", None), "How to login"),
-                description=t(
-                    language,
-                    "**Step 1:**\n"
-                    "Log into [CHUNITHM-NET](https://chunithm-net-eng.com) in an incognito/private window.\n"
-                    "(right click and copy link on desktop, long press and copy link on mobile)\n"
-                    "\n"
-                    "**Remember to enable auto login!**",
-                    "**步驟 1**：\n在無痕／私人視窗登入 [CHUNITHM-NET](https://chunithm-net-eng.com)。\n"
-                    "（電腦可按右鍵複製連結；手機可長按複製連結。）\n\n**記得啟用自動登入！**",
-                ),
-            ).set_image(
-                url="https://chuni-penguin.beerpsi.cc/assets/images/enable-auto-login.png"
-            ),
-            discord.Embed(
-                color=discord.Color.yellow(),
-                title=ui_text(getattr(self, "ctx", None), "How to login"),
-                description=t(
-                    language,
-                    "**Step 2**:\n"
-                    f"Copy [this link](https://lng-tgk-aime-gw.am-all.net/common_auth/{fragment}) and paste it in the incognito window.\n"
-                    'The website should display "Not found".',
-                    f"**步驟 2**：\n複製[此連結](https://lng-tgk-aime-gw.am-all.net/common_auth/{fragment})，並貼到無痕視窗。\n網站應會顯示「Not found」。",
-                ),
-            ).set_image(
-                url="https://chuni-penguin.beerpsi.cc/assets/images/login-not-found.png"
-            ),
-            discord.Embed(
-                color=discord.Color.yellow(),
-                title=ui_text(getattr(self, "ctx", None), "How to login"),
-                description=step_3_description,
-            ),
-        ]
-
-        super().__init__(entries, per_page=1)
-
-    async def format_page(
-        self, menu: "PaginationView", page: Sequence[discord.Embed]
-    ) -> FormatPageReturn:
-        result = await super().format_page(menu, page)
-
-        assert isinstance(result, dict)
-        result["content"] = ""
-
-        return result
-
-
-class LoginFlowView(PaginationView):
-    def __init__(self, ctx: Context, code: str, server: str | None = None):
-        super().__init__(
-            ctx,
-            LoginFlowPageSource(code, server, ctx),
-        )
-        self.code = code
-        self.login_with_sega_id.label = ui_text(ctx, "Login with SEGA ID")
-        self.add_item(self.login_with_sega_id)
-
-    @override
-    async def show_page(self, interaction: Interaction, page_index: int):
-        if page_index != 0:
-            self.remove_item(self.login_with_sega_id)
-        else:
-            self.add_item(self.login_with_sega_id)
-
-        return await super().show_page(interaction, page_index)
-
-    @discord.ui.button(
-        label="Login with SEGA ID", style=discord.ButtonStyle.danger, row=1
-    )
-    async def login_with_sega_id(self, interaction: Interaction, _: discord.ui.Button):
-        await send_view_message(
-            interaction,
-            content=t(
-                get_chunithm_language(self.ctx),
-                "If you use SEGA ID to log in, you can use this method instead of the normal login process.\n"
-                "\n"
-                "**Your username and password will not be stored, logged, or shared, and is only kept in temporary memory "
-                "for the duration of the login process. If you wish, you may inspect the [source code](https://github.com/beer-psi/chuni-penguin).**\n"
-                "\n"
-                "If you do not feel safe, please continue with the normal login process.",
-                "若你使用 SEGA ID 登入，可以使用此方法取代一般登入流程。\n\n"
-                "**帳號與密碼只會在登入期間暫存於記憶體，不會儲存、記錄或分享。"
-                "你也可以查看[原始碼](https://github.com/beer-psi/chuni-penguin)。**\n\n"
-                "若不放心，請繼續使用一般登入流程。",
-            ),
-            ephemeral=True,
-            view=LoginWithSegaIDView(
-                self.code,
-                owner_id=self.ctx.author.id,
-                timeout=self.timeout,
-                ctx=self.ctx,
-            ),
         )

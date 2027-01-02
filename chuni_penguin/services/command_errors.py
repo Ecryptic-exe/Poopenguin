@@ -56,11 +56,19 @@ class CommandErrorService:
         if isinstance(exc, discord.NotFound):
             return
 
-        embed, _ = await self.construct_error_embed(
-            interaction,
-            interaction.command.qualified_name if interaction.command else None,
-            exc,
-        )
+        name = interaction.command.qualified_name if interaction.command else None
+        embed, _ = await self.construct_error_embed(interaction, name, exc)
+        view = None
+        if name not in {
+            "chart",
+            "score",
+            "compare",
+            "View your score",
+            "b50",
+            "recent",
+            "dailyupdate",
+        }:
+            view = CloseView(interaction.user.id, ctx=interaction)
 
         if embed.description is not None:
             with contextlib.suppress(discord.NotFound):
@@ -68,14 +76,14 @@ class CommandErrorService:
                     await edit_view_message(
                         interaction,
                         embed=embed,
-                        view=CloseView(interaction.user.id, ctx=interaction),
+                        view=view,
                     )
                 else:
                     await send_view_message(
                         interaction,
                         embed=embed,
                         ephemeral=True,
-                        view=CloseView(interaction.user.id, ctx=interaction),
+                        view=view,
                     )
 
             return
@@ -90,16 +98,13 @@ class CommandErrorService:
         embed.description = ui_text(interaction, "操作未完成，請稍後重試。")
 
         if interaction.response.is_done():
-            await edit_view_message(
-                interaction,
-                embed=embed, view=CloseView(interaction.user.id, ctx=interaction)
-            )
+            await edit_view_message(interaction, embed=embed, view=view)
         else:
             await send_view_message(
                 interaction,
                 embed=embed,
                 ephemeral=True,
-                view=CloseView(interaction.user.id, ctx=interaction),
+                view=view,
             )
 
         await self.submit_error_to_webhook(interaction, exc)
@@ -141,13 +146,6 @@ class CommandErrorService:
 
         embed.description = ui_text(ctx, "操作未完成，請稍後重試。")
 
-        if self.settings.bot.support_server_invite:
-            embed.description += "\n"
-            embed.description += (
-                f"If this error keeps happening, please join the [support server]({self.settings.bot.support_server_invite}) "
-                "and report the bug in the #help-bugs channel!"
-            )
-
         await self.send_error(ctx, embed)
         await self.submit_error_to_webhook(ctx, exc)
 
@@ -164,8 +162,6 @@ class CommandErrorService:
         )
         delete_after: float | None = None
 
-        # Use the public slash help/login spelling in both presentations.
-        prefix = text_prefix = "/"
         match exc:
             # Network adapter errors
             case MaintenanceError():
@@ -178,45 +174,43 @@ class CommandErrorService:
                         exc_info=exc,
                     )
 
-                embed.description = (
-                    f"CHUNITHM-NET error {exc.code}. Please retry or log in again."
+                embed.description = t(
+                    language,
+                    "CHUNITHM-NET is unavailable.",
+                    "CHUNITHM-NET 暫時無法使用。",
                 )
             case NoCardsRegistered():
-                embed.description = str(exc)
+                embed.description = t(
+                    language, "No player card linked.", "尚未連結玩家卡。"
+                )
             case AuthenticationError():
-                embed.description = (
-                    f"The token has expired. Please log in again with `{prefix}login` in my DMs.\n"
-                    "\n"
-                    "To prevent being logged out constantly:\n"
-                    "- Don't quickly switch between using the bot and visiting CHUNITHM-NET directly\n"
-                    "- Log in using a separate incognito session\n"
-                    "- Use SEGA ID instead of social media login (especially Twitter)"
+                embed.description = t(
+                    language,
+                    "Session expired. Use `/login`.",
+                    "登入已失效。請使用 `/login`。",
                 )
             case InvalidFriendCode():
                 embed.description = "Could not find anyone with this friend code. Please double-check and try again."
             case HTTPError():
-                displayed_error = f"`{exc.code}`"
-
-                embed.description = f"An HTTP error occured while communicating with the network: {displayed_error}"
-
-                if exc.code >= 500:
-                    embed.description += "\nThis is likely not a problem with the bot."
-
-                embed.set_image(url=f"https://http.cat/{exc.code}.jpg")
-                embed.set_footer(text="Image from https://http.cat")
+                embed.description = t(
+                    language,
+                    "Source temporarily unavailable.",
+                    "資料來源暫時無法回應。",
+                )
             case NetworkError():
                 embed.description = t(
                     language,
-                    "An error occurred while communicating with the network. Please try again later (or re-login).",
-                    "網路通訊時發生錯誤，請稍後再試或重新登入。",
+                    "Connection failed. Try again later.",
+                    "連線失敗。請稍後再試。",
                 )
 
             # Discord HTTP errors
             case DiscordServerError():
-                embed.description = "An error occured in Discord's servers. This is not a problem with the bot."
-
-                embed.set_image(url=f"https://http.cat/{exc.code}.jpg")
-                embed.set_footer(text="Image from https://http.cat")
+                embed.description = t(
+                    language,
+                    "Discord is temporarily unavailable.",
+                    "Discord 暫時無法使用。",
+                )
             case discord.Forbidden():
                 embed.description = "The bot is missing permissions to do something."
                 await logger.awarning(
@@ -228,20 +222,17 @@ class CommandErrorService:
 
             # User input errors
             case commands.ExpectedClosingQuoteError():
-                embed.description = "You're missing a quote somewhere. Perhaps you're using the wrong kind of quote (`\"` vs `”`)?"
+                embed.description = t(
+                    language, "Missing closing quote.", "缺少結尾引號。"
+                )
             case commands.UnexpectedQuoteError():
-                embed.description = (
-                    f"Unexpected quote mark, {exc.quote!r}, in non-quoted string. If this was intentional, "
-                    "escape the quote with a backslash (\\\\)."
-                )
+                embed.description = t(language, "Unexpected quote.", "引號位置有誤。")
             case commands.InvalidEndOfQuotedStringError():
-                embed.description = str(exc)
-            case commands.RangeError():
-                embed.description = (
-                    str(exc)
-                    + "\n"
-                    + f"View help for this command with `{text_prefix}help {command_name}`."
+                embed.description = t(
+                    language, "Check the quoted text.", "請檢查引號內的文字。"
                 )
+            case commands.RangeError():
+                embed.description = str(exc)
 
                 if (
                     isinstance(context_or_interaction, Context)
@@ -252,24 +243,19 @@ class CommandErrorService:
                         "value", f"`{parameter.displayed_name or parameter.name}`", 1
                     )
             case commands.BadLiteralArgument():
-                to_string = [repr(x) for x in exc.literals]
-                if len(to_string) > 2:
-                    fmt = "{}, or {}".format(", ".join(to_string[:-1]), to_string[-1])
-                else:
-                    fmt = " or ".join(to_string)
-                embed.description = (
-                    f"`{exc.param.displayed_name or exc.param.name}` must be one of {fmt}, received {exc.argument!r}\n"
-                    f"View help for this command with `{text_prefix}help {command_name}`."
+                options = ", ".join(repr(x) for x in exc.literals)
+                parameter = exc.param.displayed_name or exc.param.name
+                embed.description = t(
+                    language,
+                    f"Choose a value for `{parameter}` from {options}.",
+                    f"`{parameter}` 可用的選項為 {options}。",
                 )
             case commands.BadArgument():
-                embed.description = (
-                    f"Bad argument: {exc!s}\n"
-                    f"View help for this command with `{text_prefix}help {command_name}`."
-                )
+                embed.description = ui_text(language, str(exc))
             case commands.MissingRequiredArgument():
-                embed.description = (
-                    f"Missing required argument: `{exc.param.displayed_name or exc.param.name}`\n"
-                    f"View help for this command with `{text_prefix}help {command_name}`."
+                parameter = exc.param.displayed_name or exc.param.name
+                embed.description = t(
+                    language, f"Missing `{parameter}`.", f"缺少 `{parameter}`。"
                 )
 
             # Check failures
@@ -298,9 +284,9 @@ class CommandErrorService:
                     for p in exc.missing_permissions
                 ]
                 embed.description = (
-                    f"I need the following permissions to run this command:\n"
-                    f"{'\n'.join(missing)}\n"
-                    "Please fix this and try again."
+                    t(language, "Missing bot permissions", "Bot 缺少權限")
+                    + "\n"
+                    + "\n".join(missing)
                 )
             case commands.CheckFailure() | app_commands.CheckFailure():
                 embed.description = "You are not allowed to use this command."
@@ -308,8 +294,10 @@ class CommandErrorService:
 
             # Generic command errors
             case commands.CommandOnCooldown() | app_commands.CommandOnCooldown():
-                embed.description = (
-                    f"You're too fast. Take a break for {exc.retry_after:.2f} seconds."
+                embed.description = t(
+                    language,
+                    f"Try again in {exc.retry_after:.2f} seconds.",
+                    f"請在 {exc.retry_after:.2f} 秒後重試。",
                 )
                 delete_after = exc.retry_after
             case commands.ConversionError() | app_commands.TransformerError():
@@ -332,7 +320,9 @@ class CommandErrorService:
                         await voice.disconnect(force=True)
 
                 await logger.aerror("voice error", tag="error_voice", exc_info=exc)
-                embed.description = f"Voice error: {exc!s}"
+                embed.description = t(
+                    language, "Voice connection failed.", "語音連線失敗。"
+                )
 
             case (
                 httpx.TimeoutException() | aiohttp.ServerTimeoutError() | TimeoutError()
@@ -341,13 +331,11 @@ class CommandErrorService:
             case httpx.TransportError() | aiohttp.ClientConnectionError():
                 embed.description = t(
                     language,
-                    "An unknown network error occured trying to connect to the network.",
-                    "連線時發生未知網路錯誤，請稍後再試。",
+                    "Connection failed. Try again later.",
+                    "連線失敗。請稍後再試。",
                 )
 
-        return localize_chunithm_embed(
-            embed, get_chunithm_language(context_or_interaction)
-        ), delete_after
+        return localize_chunithm_embed(embed, language), delete_after
 
     async def send_error(
         self,

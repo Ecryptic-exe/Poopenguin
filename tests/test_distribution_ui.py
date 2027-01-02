@@ -1,22 +1,78 @@
+"""Exercise /song distribution interactions without constructing a Discord bot."""
+
+import asyncio
+import json
 import struct
+import threading
 import zlib
+from dataclasses import replace
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
+import discord
 import pytest
+import pytest_asyncio
 from PIL import Image
 
-from chuni_penguin.database import Chart
-from chuni_penguin.ui.panel import session_for, show_song
+from chuni_penguin.adapters.errors import ChartNotFound
+from chuni_penguin.database import Chart, Song
+from chuni_penguin.services import analysis_lib, analysis_rec
+from chuni_penguin.services.analysis_data import AnalysisUnavailable
+from chuni_penguin.services.tsaibee_statistics import TsaibeeStatistics
+from chuni_penguin.ui import analysis_card
+from chuni_penguin.ui.entrypoints import song_entry
+from chuni_penguin.ui.panel import session_for
 from chuni_penguin.ui.song_details import (
+    SongDetailsData,
     SongDetailsView,
-    SongDifficultySelect,
-    SongMoreSelect,
+    SongPageSelect,
 )
+from tests.test_explicit_song_id import ctx as context_fixture
 from tests.test_panels import Message, assert_rows, interaction
-from tests.test_panels import ctx as context_fixture
 
 ctx = context_fixture
+pytestmark = pytest.mark.asyncio
+LIB = "Chunilib · n=1,650 · 2026-10-30"
+REC = "Chunirec · n=7,569 · 2026-10-04"
+MASTER = "rating_2888_MASTER.png"
+
+
+@pytest.fixture(scope="module")
+def songs():
+    path = (
+        Path(__file__).resolve().parents[1] / "chuni_penguin/database/seeds/songs.json"
+    )
+    return {
+        s["id"]: s
+        for s in json.loads(path.read_text(encoding="utf-8"))
+        if s["id"] in (3, 50, 2888)
+    }
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def public_catalog(ctx, songs):
+    async with ctx.bot.begin_db_read.begin() as db:
+        for raw in songs.values():
+            song = Song(
+                **{
+                    k: v
+                    for k, v in raw.items()
+                    if k not in ("aliases", "jackets", "release", "charts")
+                },
+                charts=[
+                    Chart(**{k: v for k, v in c.items() if k != "sdvxin"})
+                    for c in raw["charts"]
+                ],
+            )
+            db.add(song)
+    await ctx.bot.utils.reload_alias_cache()
+    ctx.bot.tsaibee_statistics = TsaibeeStatistics(offline=True)
+    yield
+    view = session_for(ctx).active_view
+    if isinstance(view, SongDetailsView):
+        await view.deactivate()
+    ctx.net.get_personal_bests_on_song.assert_not_awaited()
 
 
 def _png_chunk(kind: bytes, data: bytes) -> bytes:
@@ -57,202 +113,440 @@ def _capture_attachments(message: Message) -> None:
     message.edit = edit
 
 
-async def _public_song(ctx):
+async def _public_song(ctx, song_id=2888, *, locale="zh-TW"):
     public = Message(private=False)
     _capture_attachments(public)
     ctx.message = ctx.response = public
-    session_for(ctx).message = public
-    view = await show_song(ctx, "Offline fixture")
+    ctx.command = song_entry
+    ctx.interaction = interaction(ctx)
+    ctx.interaction.locale = locale
+    await ctx.command.callback(ctx.interaction, query=f"id:{song_id}")
+    ctx.interaction.response.defer.assert_awaited_once_with(
+        thinking=True, ephemeral=False
+    )
+    view = public.payloads[-1]["view"]
     assert isinstance(view, SongDetailsView)
+    assert view.songs[view.state.song_index].id == song_id
+    assert view.state.tab == "overview"
     return public, view
 
 
-async def _select_more(view, ctx, public, value):
-    menu = next(item for item in view.children if isinstance(item, SongMoreSelect))
+def _selector(view, key):
+    item = next(c for c in view.children if c.custom_id == f"song_details:{key}")
+    assert isinstance(item, discord.ui.Select) and not item.disabled
+    return item
+
+
+def _button(view, key):
+    item = next(c for c in view.children if c.custom_id == f"song_details:{key}")
+    assert isinstance(item, discord.ui.Button) and not item.disabled
+    return item
+
+
+async def _choose(view, key, value):
+    menu = _selector(view, key)
+    assert value in {opt.value for opt in menu.options}
     menu._values = [value]
-    changed = interaction(ctx)
-    changed.message = public
-    await menu.callback(changed)
-    return next(item for item in view.children if isinstance(item, SongMoreSelect))
+    await menu.callback(interaction(view.ctx))
+    assert_rows(view)
 
 
-def _assert_valid_png(filename: str, content: bytes) -> None:
-    assert filename == "score-distribution.png"
+async def _click(view, key):
+    await _button(view, key).callback(interaction(view.ctx))
+    assert_rows(view)
+
+
+def _embed(message):
+    (embed,) = message.payloads[-1]["embeds"]
+    return embed
+
+
+def _source_fields(message):
+    return [
+        field
+        for field in _embed(message).fields
+        if field.name not in ("資料說明", "Notes")
+    ]
+
+
+def _text(message):
+    return str(_embed(message).to_dict())
+
+
+def _assert_valid_png(filename: str, content: bytes, expected=MASTER) -> None:
+    assert filename == expected
     with Image.open(BytesIO(content)) as image:
         assert image.format == "PNG"
         image.verify()
 
 
-def _origin() -> dict:
-    return {
-        "players": 73,
-        "observed_at": "2026-10-18T12:00:00Z",
-        "source_url": "https://chunirec.net/",
-        "source_kind": "live",
-    }
+def _image(message, expected=MASTER):
+    payload = message.payloads[-1]
+    assert _embed(message).image.url == f"attachment://{expected}"
+    assert [f.filename for f in payload["attachments"]] == [expected]
+    ((filename, content),) = message.attachment_snapshots[-1]
+    _assert_valid_png(filename, content, expected)
+    return content
 
 
-@pytest.mark.asyncio
+def _no_image(message):
+    assert not _embed(message).image.url
+    assert message.payloads[-1]["attachments"] == []
+    assert message.attachment_snapshots[-1] == []
+
+
+def _no_plot_toggle(view):
+    assert not {
+        "song_details:tab:rating",
+        "song_details:tab:rating_model",
+    }.intersection(c.custom_id for c in view.children)
+
+
+def _source(view, mode):
+    options = _selector(view, "analysis_source").options
+    assert {o.value for o in options} == {"mixed", "lib", "rec"}
+    assert [o.value for o in options if o.default] == [mode]
+    assert view.state.analysis_source == mode
+    assert session_for(view.ctx).route.source == "net"
+    assert "song_details:network" not in str(view.to_components())
+
+
 async def test_distribution_select_renders_canonical_chart_png_on_same_public_message(
     ctx, monkeypatch
 ):
-    extras = ctx.bot.phase1_charts
-    analysis = AsyncMock(return_value=(_origin(), PNG))
-    monkeypatch.setattr(extras, "analysis", analysis)
-    monkeypatch.setattr(extras, "statistic_for", Mock(return_value=None))
+    lib = AsyncMock(wraps=analysis_lib.load_lib)
+    rec = Mock(wraps=analysis_rec.load_rec)
+    monkeypatch.setattr(analysis_lib, "load_lib", lib)
+    monkeypatch.setattr(analysis_rec, "load_rec", rec)
     public, view = await _public_song(ctx)
+    assert not lib.called and not rec.called
+    menu = _selector(view, "more")
+    assert not any(o.value == "tab:rating_model" for o in menu.options)
+    assert sum(o.value == "tab:rating" for o in menu.options) == 1
+    await _choose(view, "more", "tab:rating")
 
-    menu = next(item for item in view.children if isinstance(item, SongMoreSelect))
-    assert any(option.value == "tab:rating_model" for option in menu.options)
-    menu = await _select_more(view, ctx, public, "tab:rating_model")
-
-    chart = analysis.await_args.args[0]
-    assert isinstance(chart, Chart)
-    assert chart.id > 0
-    assert chart.song_id == 900000001
-    assert chart.difficulty == "MAS"
-    assert chart.song.title == "Offline fixture"
-    assert view.state.tab == "rating_model"
-    assert session_for(ctx).message is public
-    assert view.message is public
-
-    payload = public.payloads[-1]
-    embed = payload["embeds"][0]
-    assert embed.image.url == "attachment://score-distribution.png"
-    fields = {field.name: field.value for field in embed.fields}
-    assert "73" in fields["樣本與日期"]
-    assert "2026-10-18" in fields["樣本與日期"]
-    assert "https://chunirec.net/" in fields["統計來源"]
-    assert len(payload["attachments"]) == 1
-    assert payload["attachments"][0].filename == "score-distribution.png"
-    _assert_valid_png(*public.attachment_snapshots[-1][0])
-    assert any(
-        option.value == "tab:rating_model" and option.default for option in menu.options
-    )
-    assert_rows(view)
-    await view.deactivate()
-
-
-@pytest.mark.asyncio
-async def test_chunilib_statistics_use_the_public_anchor_and_existing_pagination(ctx):
-    import httpx
-
-    from chuni_penguin.services.tsaibee_statistics import TsaibeeStatistics
-
-    def respond(request):
-        if request.url.path.endswith("lib-stat-song"):
-            payload = {"MAS": [[900000001, 1030, 997096, 2, 148, 245, 362, 595, 946, 126, 196]]}
-        else:
-            payload = {"MAS": {"900000001": [[float(f"{160 + i}e-1"), 17, 985569, 0, 0, 0, 0, 1, 12] for i in range(18)]}}
-        return httpx.Response(200, json=payload)
-
-    ctx.bot.tsaibee_statistics = TsaibeeStatistics(transport=httpx.MockTransport(respond))
-    public, view = await _public_song(ctx)
-    await _select_more(view, ctx, public, "tab:rating")
+    lib.assert_awaited_once()
+    rec.assert_called_once()
+    assert lib.await_args is not None and rec.call_args is not None
+    for chart in [lib.await_args.args[1], rec.call_args.args[0]]:
+        assert isinstance(chart, Chart) and chart.id > 0
+        assert (chart.song_id, chart.difficulty, chart.song.title) == (
+            2888,
+            "MAS",
+            "hyperreality",
+        )
     assert view.state.tab == "rating"
-    assert session_for(ctx).message is public and view.message is public
-    assert public.payloads[-1]["embeds"][0].footer.text.endswith("1/4")
-    text = " ".join(field.value for field in public.payloads[-1]["embeds"][0].fields)
-    assert "1,030" in text and "126" in text and "196" in text
-    changed = interaction(ctx)
-    changed.message = public
-    await view.transition(changed, page=1)
-    assert view.state.page == 1 and view.message is public
-    assert any("BEST30" in field.name for field in public.payloads[-1]["embeds"][0].fields)
-    assert_rows(view)
-    await view.deactivate()
+    assert session_for(ctx).message is view.message is public
+    _source(view, "mixed")
+    embed = _embed(public)
+    assert embed.title == "hyperreality · MASTER" and embed.url is None
+    assert [f.name for f in _source_fields(public)] == [LIB, REC]
+    assert "15.2" in _text(public) and "未確認" in _text(public)
+    assert "1,003,626" in embed.fields[0].value
+    assert "未提供" in embed.fields[1].value
+    assert "9,219" not in _text(public)
+    assert "個人差" in _text(public) and "吃分" in _text(public)
+    assert any(
+        o.value == "tab:rating" and o.default for o in _selector(view, "more").options
+    )
+    with Image.open(BytesIO(_image(public))) as image:
+        assert image.width == 1120
 
 
-@pytest.mark.asyncio
+async def _rating_17(public, view):
+    while True:
+        _no_image(public)
+        _no_plot_toggle(view)
+        embed = _embed(public)
+        assert embed.url is None and embed.footer.text
+        for field in embed.fields:
+            if field.name == "Rating 17.0":
+                assert view.state.page > 0
+                return field.value
+        selector = next(c for c in view.children if isinstance(c, SongPageSelect))
+        assert any(o.value == "next_page" for o in selector.options)
+        old_page = view.state.page
+        selector._values = ["next_page"]
+        await selector.callback(interaction(view.ctx))
+        assert view.state.page == old_page + 1
+        assert_rows(view)
+
+
+async def test_counts_and_graph_share_one_card_then_cohorts_drop_the_image(ctx):
+    public, view = await _public_song(ctx)
+    await _choose(view, "more", "tab:rating")
+    focused = _image(public)
+    assert _button(view, "tab:rating_model").label == "完整圖"
+    await _click(view, "tab:rating_model")
+    assert _button(view, "tab:rating").label == "聚焦圖"
+    assert view.state.tab == "rating_model" and _image(public) != focused
+    await _click(view, "tab:rating")
+    assert view.state.tab == "rating" and _image(public) == focused
+
+    await _click(view, "section:rates")
+    assert _image(public) != focused
+    lib, rec = _source_fields(public)
+    assert (lib.name, rec.name) == (LIB, REC)
+    assert "(59)" in lib.value and "(233)" in lib.value
+    assert "(533)" in rec.value and "(1,774)" in rec.value
+    await _click(view, "section:groups")
+    cohort = await _rating_17(public, view)
+    assert "n=129" in cohort and "1,007,173" in cohort and "47.29%" in cohort
+    assert "n=568" in cohort and "1,006,484" in cohort and "35.39%" in cohort
+    await _click(view, "section:estimates")
+    estimates = await _rating_17(public, view)
+    assert "P50 1,007,416" in estimates and "P50 1,006,879" in estimates
+    assert "平衡參考" in estimates and "P50 1,007,093" in estimates
+    await _click(view, "section:estimates")
+    assert view.state.analysis_section == "summary" and view.state.page == 0
+    assert _image(public) == focused
+    assert session_for(ctx).message is view.message is public
+
+
 async def test_distribution_difficulty_change_loads_second_chart_without_bundle(
     ctx, monkeypatch
 ):
-    extras = ctx.bot.phase1_charts
-    analysis = AsyncMock(return_value=(_origin(), PNG))
-    statistic_for = Mock(return_value=None)
-    monkeypatch.setattr(extras, "analysis", analysis)
-    monkeypatch.setattr(extras, "statistic_for", statistic_for)
-    public, view = await _public_song(ctx)
-    await _select_more(view, ctx, public, "tab:rating_model")
-
-    difficulty = next(
-        item for item in view.children if isinstance(item, SongDifficultySelect)
-    )
-    assert any(option.value == "ULT" for option in difficulty.options)
-    difficulty._values = ["ULT"]
-    changed = interaction(ctx)
-    changed.message = public
-    await difficulty.callback(changed)
-
-    assert analysis.await_count == 2
-    first_chart, second_chart = [call.args[0] for call in analysis.await_args_list]
-    assert [
-        (chart.song_id, chart.difficulty) for chart in (first_chart, second_chart)
-    ] == [
-        (900000001, "MAS"),
-        (900000001, "ULT"),
-    ]
-    assert all(
-        chart.id > 0 and chart.song.title == "Offline fixture"
-        for chart in (first_chart, second_chart)
-    )
-    assert statistic_for.return_value is None
-    assert view.state.tab == "rating_model"
-    assert view.state.difficulty == "ULT"
+    public, view = await _public_song(ctx, 3)
+    await _choose(view, "more", "tab:rating")
+    await _choose(view, "analysis_source", "lib")
+    assert "1,267" in _text(public)
+    _image(public, "rating_3_MASTER.png")
+    rec = Mock(side_effect=AssertionError("Lib selection attempted Rec"))
+    monkeypatch.setattr(analysis_rec, "load_rec", rec)
+    await _choose(view, "difficulty", "ULT")
+    rec.assert_not_called()
+    assert view.state.difficulty == "ULT" and view.state.tab == "rating"
+    _source(view, "lib")
+    assert _embed(public).title == "B.B.K.K.B.K.K. · ULTIMA"
+    assert "1,074" in _text(public) and "1,267" not in _text(public)
+    assert "Chunirec" not in _text(public)
+    _image(public, "rating_3_ULTIMA.png")
     assert session_for(ctx).message is public
-    payload = public.payloads[-1]
-    assert payload["embeds"][0].image.url == "attachment://score-distribution.png"
-    _assert_valid_png(*public.attachment_snapshots[-1][0])
-    assert_rows(view)
-    await view.deactivate()
 
 
-@pytest.mark.asyncio
-async def test_switching_from_distribution_to_overview_clears_image_attachment(
-    ctx, monkeypatch
-):
-    extras = ctx.bot.phase1_charts
-    monkeypatch.setattr(extras, "analysis", AsyncMock(return_value=(_origin(), PNG)))
-    monkeypatch.setattr(extras, "statistic_for", Mock(return_value=None))
+async def test_switching_from_distribution_to_overview_clears_image_attachment(ctx):
     public, view = await _public_song(ctx)
-    await _select_more(view, ctx, public, "tab:rating_model")
-    await _select_more(view, ctx, public, "tab:overview")
-
-    payload = public.payloads[-1]
-    assert view.state.tab == "overview"
-    assert session_for(ctx).message is public
-    assert not payload["embeds"][0].image.url
-    assert payload["attachments"] == []
-    assert public.attachment_snapshots[-1] == []
-    assert_rows(view)
-    await view.deactivate()
+    await _choose(view, "more", "tab:rating")
+    _image(public)
+    await _click(view, "tab:overview")
+    assert view.state.tab == "overview" and session_for(ctx).message is public
+    _no_image(public)
+    assert "song_details:analysis_source" not in str(view.to_components())
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("failure", ["unavailable", "error"])
-async def test_unavailable_distribution_has_next_step_and_no_fake_image(
+@pytest.mark.parametrize("failure", ["missing", "error", "empty", "timeout"])
+async def test_unavailable_distribution_keeps_menu_and_retry_restores_chart(
     ctx, monkeypatch, failure
 ):
-    extras = ctx.bot.phase1_charts
-    private_detail = "private-source-error-details"
-
-    async def unavailable(chart):
-        if failure == "error":
-            raise RuntimeError(private_detail)
-
-    monkeypatch.setattr(extras, "analysis", AsyncMock(side_effect=unavailable))
-    monkeypatch.setattr(extras, "statistic_for", Mock(return_value=None))
     public, view = await _public_song(ctx)
-    await _select_more(view, ctx, public, "tab:rating_model")
-
-    payload = public.payloads[-1]
-    embed = payload["embeds"][0]
-    assert view.state.tab == "rating_model"
-    assert not embed.image.url
-    assert payload["attachments"] == []
-    assert public.attachment_snapshots[-1] == []
-    notice = "\n".join(f"{field.name} {field.value}" for field in embed.fields)
-    assert any(action in notice for action in ("重試", "再試", "切換"))
-    assert private_detail not in notice
+    await _choose(view, "more", "tab:rating")
+    _image(public)
+    secret = "private-source-error-details"
+    errors = {
+        "missing": AnalysisUnavailable("missing"),
+        "error": RuntimeError(secret),
+        "timeout": TimeoutError(secret),
+    }
+    with monkeypatch.context() as patch:
+        rec = Mock(side_effect=errors.get(failure), return_value=None)
+        lib = AsyncMock(side_effect=AssertionError("Unexpected fallback to Lib"))
+        patch.setattr(analysis_rec, "load_rec", rec)
+        patch.setattr(analysis_lib, "load_lib", lib)
+        await _choose(view, "analysis_source", "rec")
+        rec.assert_called_once()
+        lib.assert_not_awaited()
+    _source(view, "rec")
+    _no_image(public)
+    _no_plot_toggle(view)
+    assert view.state.tab == "rating" and view.retry_page in view.children
+    assert secret not in _text(public) and "Chunilib" not in _text(public)
+    assert "Chunirec" in _embed(public).description
+    if failure == "timeout":
+        assert "逾時" in _embed(public).description
+    await view.retry_page.callback(interaction(ctx))
+    assert [f.name for f in _source_fields(public)] == [REC]
+    _source(view, "rec")
+    _image(public)
     assert_rows(view)
-    await view.deactivate()
+
+
+@pytest.mark.parametrize("failure", ["error", "empty", "none"])
+async def test_plot_error_keeps_counts_without_toggle(ctx, monkeypatch, failure):
+    public, view = await _public_song(ctx)
+    await _choose(view, "more", "tab:rating")
+    _image(public)
+    renderer = Mock(
+        side_effect=OSError("sensitive") if failure == "error" else None,
+        return_value=b"" if failure == "empty" else None,
+    )
+    monkeypatch.setattr(analysis_card, "render_analysis", renderer)
+    await _choose(view, "analysis_source", "lib")
+    assert [f.name for f in _source_fields(public)] == [LIB]
+    assert renderer.called
+    assert "1,003,626" in _text(public) and "sensitive" not in _text(public)
+    _no_image(public)
+    _no_plot_toggle(view)
+    await _click(view, "section:groups")
+    assert _embed(public).fields
+    _no_image(public)
+
+
+async def test_cold_counts_error_keeps_english_plot_and_summary(ctx, monkeypatch):
+    public, view = await _public_song(ctx, locale="en-US")
+    with monkeypatch.context() as patch:
+        patch.setattr(analysis_lib, "load_lib", AsyncMock(side_effect=TimeoutError))
+        await _choose(view, "more", "tab:rating")
+    text = _text(public)
+    assert "Player spread" in text and "Rating advantage" in text
+    assert "Timed out" in text and "個人差" not in text
+    assert [f.name for f in _source_fields(public)] == [REC]
+    assert _button(view, "tab:rating_model").label == "Full chart"
+    assert view.retry_page in view.children
+    assert_rows(view)
+    _image(public)
+    await _choose(view, "analysis_source", "mixed")
+    assert [f.name for f in _source_fields(public)] == [LIB, REC]
+    assert "Timed out" not in _text(public)
+    _image(public)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("song_id", 3), ("native_id", "2888"), ("difficulty", "EXP"), ("provider", "lib")],
+)
+async def test_wrong_rec_binding_cannot_replace_the_valid_lib_result(
+    ctx, monkeypatch, field, value
+):
+    original = analysis_rec.load_rec
+
+    def wrong(*args):
+        return replace(original(*args), **{field: value})
+
+    monkeypatch.setattr(analysis_rec, "load_rec", wrong)
+    public, view = await _public_song(ctx)
+    await _choose(view, "more", "tab:rating")
+    assert [f.name for f in _source_fields(public)] == [LIB]
+    assert "譜面對應不符" in _text(public) and "7,569" not in _text(public)
+    _image(public)
+    await _choose(view, "analysis_source", "rec")
+    _no_image(public)
+    assert not _embed(public).fields and "1,650" not in _text(public)
+
+
+async def test_no_sources_still_allows_switching_and_return(ctx):
+    public, view = await _public_song(ctx, 50)
+    await _choose(view, "more", "tab:rating")
+    for mode in ("mixed", "lib", "rec"):
+        if mode != "mixed":
+            await _choose(view, "analysis_source", mode)
+        _source(view, mode)
+        _no_plot_toggle(view)
+        _no_image(public)
+        assert not _embed(public).fields
+        assert "song_details:section:" not in str(view.to_components())
+    await _click(view, "tab:overview")
+    assert view.state.tab == "overview" and view.songs[view.state.song_index].id == 50
+
+
+@pytest.mark.parametrize(
+    ("slow", "next_action"),
+    [
+        ("rec", "stay"),
+        ("rec", "overview"),
+        ("rec", "view"),
+        ("rec", "EXP"),
+        ("rec", "lib"),
+        ("rec", "expire"),
+        ("lib", "stay"),
+        ("lib", "overview"),
+        ("lib", "rec"),
+    ],
+)
+async def test_slow_source_shows_partial_card_without_overwriting_newer_action(
+    ctx, monkeypatch, slow, next_action
+):
+    public, view = await _public_song(ctx)
+    posted_first = asyncio.Event()
+    release_lib = asyncio.Event()
+    release_rec = threading.Event()
+    read_lib, read_rec = analysis_lib.load_lib, analysis_rec.load_rec
+
+    async def delayed_lib(service, chart, identity):
+        if chart.difficulty == "MAS":
+            await release_lib.wait()
+        return await read_lib(service, chart, identity)
+
+    def delayed_rec(chart, identity):
+        if chart.difficulty == "MAS" and not release_rec.wait(15):
+            raise TimeoutError
+        return read_rec(chart, identity)
+
+    if slow == "lib":
+        monkeypatch.setattr(analysis_lib, "load_lib", delayed_lib)
+    else:
+        monkeypatch.setattr(analysis_rec, "load_rec", delayed_rec)
+    # Hold only the requested source. Use a tiny PNG to make timing independent
+    # of fonts and chart rasterization. Other cases check the real plot bytes.
+    monkeypatch.setattr(analysis_card, "render_analysis", lambda *args, **kwargs: PNG)
+    monkeypatch.setattr(
+        SongDetailsData, "chart_image", AsyncMock(side_effect=ChartNotFound)
+    )
+    original_edit = public.edit
+
+    async def edit(**kwargs):
+        posted = await original_edit(**kwargs)
+        if kwargs.get("embeds") and "讀取中" in _text(public):
+            posted_first.set()
+        return posted
+
+    public.edit = edit
+    loading = asyncio.create_task(_choose(view, "more", "tab:rating"))
+    try:
+        await asyncio.wait_for(posted_first.wait(), 7)
+        assert not loading.done()
+        fast = LIB if slow == "rec" else REC
+        assert [f.name for f in _source_fields(public)] == [fast]
+        waiting = "Chunirec" if slow == "rec" else "Chunilib"
+        assert f"{waiting} · 讀取中" in _text(public)
+        assert _image(public) == PNG
+        _source(view, "mixed")
+        if next_action in ("overview", "view"):
+            await _choose(view, "more", f"tab:{next_action}")
+        elif next_action == "EXP":
+            await _choose(view, "difficulty", "EXP")
+        elif next_action in ("lib", "rec"):
+            await _choose(view, "analysis_source", next_action)
+        elif next_action == "expire":
+            await view.on_timeout()
+        posted = len(public.payloads)
+    finally:
+        release_lib.set()
+        release_rec.set()
+        await asyncio.wait_for(loading, 7)
+
+    if next_action == "stay":
+        assert [f.name for f in _source_fields(public)] == [LIB, REC]
+        assert "讀取中" not in _text(public)
+        assert len(public.payloads) > posted
+        _image(public)
+        return
+    assert len(public.payloads) == posted
+    if next_action == "expire":
+        assert public.payloads[-1]["view"] is None and view.is_finished()
+        late = interaction(ctx)
+        assert not await view.interaction_check(late)
+        assert late.response.send_message.await_args.kwargs["ephemeral"]
+    elif next_action == "EXP":
+        assert view.state.difficulty == "EXP"
+        assert _embed(public).title == "hyperreality · EXPERT"
+        assert "n=606" in _text(public) and "n=1,900" in _text(public)
+        assert "n=1,650" not in _text(public)
+        _image(public, "rating_2888_EXPERT.png")
+    elif next_action in ("lib", "rec"):
+        _source(view, next_action)
+        assert [f.name for f in _source_fields(public)] == [fast]
+        assert "讀取中" not in _text(public)
+        _image(public)
+    else:
+        assert view.state.tab == next_action
+        _no_image(public)

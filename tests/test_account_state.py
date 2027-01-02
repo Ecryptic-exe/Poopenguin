@@ -3,12 +3,13 @@ from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import select
 
 from chuni_penguin.application.offline import create_fixture_database
 from chuni_penguin.config import Config, use_config
 from chuni_penguin.database import Cookie, PlayerSource
 from chuni_penguin.services.database import DatabaseService
-from chuni_penguin.ui.account_state import ACCOUNT_SOURCES, load_account_state
+from chuni_penguin.ui.account_state import account_embed, load_account_state
 
 
 @pytest.fixture(autouse=True)
@@ -51,26 +52,9 @@ def context(database, *, kamaitachi_loaded=True, user_id=999999999):
     )
 
 
-@pytest.mark.asyncio
-async def test_load_account_state_maps_mixed_sources_without_retaining_secrets(
-    database,
-):
-    await database.writer.merge(
-        Cookie(
-            discord_id=999999999,
-            cookie="#LWP-Cookies-2.0\nnet-secret-cookie",
-            kamaitachi_token="kamaitachi-secret-token",
-        )
-    )
+@pytest_asyncio.fixture
+async def legacy_database(database):
     for row in (
-        PlayerSource(
-            discord_id=999999999,
-            source="net",
-            credential=None,
-            payload=None,
-            synced_at="2026-10-15T01:00:00+08:00",
-            status="synced",
-        ),
         PlayerSource(
             discord_id=999999999,
             source="kamaitachi",
@@ -105,12 +89,63 @@ async def test_load_account_state_maps_mixed_sources_without_retaining_secrets(
         ),
     ):
         await database.writer.merge(row)
+    return database
+
+
+@pytest.mark.asyncio
+async def test_legacy_accounts_cannot_stand_in_for_net(legacy_database):
+    ctx = context(legacy_database)
+    state = await load_account_state(ctx)
+
+    assert [source.key for source in state.sources] == ["net"]
+    net = state.source("net")
+    assert net is not None
+    assert not net.linked and not net.can_sync
+    assert not net.can_logout and not net.can_token
+    assert net.primary_action == "login"
+    assert net.last_sync is None
+    assert not account_embed(ctx, net).fields
+
+    async with ctx.bot.begin_db_read() as db:
+        stored = await db.execute(
+            select(PlayerSource.source, PlayerSource.payload).where(
+                PlayerSource.discord_id == ctx.author.id
+            )
+        )
+        assert dict(stored.all()) == {
+            "kamaitachi": None,
+            "chunirec:jp2": "chunirec-secret-payload",
+            "chunirec:jp": "chunirec-public-snapshot",
+            "chunilib:export": "chunilib-secret-payload",
+        }
+
+
+@pytest.mark.asyncio
+async def test_only_net_is_available_without_retaining_secrets(legacy_database):
+    database = legacy_database
+    await database.writer.merge(
+        Cookie(
+            discord_id=999999999,
+            cookie="#LWP-Cookies-2.0\nnet-secret-cookie",
+            kamaitachi_token="kamaitachi-secret-token",
+        )
+    )
+    await database.writer.merge(
+        PlayerSource(
+            discord_id=999999999,
+            source="net",
+            credential=None,
+            payload=None,
+            synced_at="2026-10-15T01:00:00+08:00",
+            status="synced",
+        )
+    )
 
     state = await load_account_state(context(database))
 
-    assert [(source.label, source.key) for source in state.sources] == list(
-        ACCOUNT_SOURCES
-    )
+    assert [(source.label, source.key) for source in state.sources] == [
+        ("CHUNITHM-NET", "net")
+    ]
     net = state.source("net")
     assert net is not None
     assert (net.linked, net.can_sync, net.can_logout, net.can_token) == (
@@ -125,27 +160,15 @@ async def test_load_account_state_maps_mixed_sources_without_retaining_secrets(
         "2026-10-15T01:00:00+08:00",
     )
 
-    kamaitachi = state.source("kamaitachi")
-    assert kamaitachi is not None
-    assert kamaitachi.can_sync and not kamaitachi.can_unlink
-    assert kamaitachi.status == "同步失敗，快取可能部分更新"
-
-    jp2 = state.source("chunirec:jp2")
-    assert jp2 is not None
-    assert (jp2.linked, jp2.can_sync, jp2.can_unlink) == (True, True, True)
-    assert jp2.status == "已連結 · 同步失敗，先前資料已保留"
-
-    jp = state.source("chunirec:jp")
-    assert jp is not None
-    assert not jp.linked and not jp.can_sync and not jp.can_unlink
-    assert jp.primary_action == "link_source"
-    assert jp.status == "未連結 · 已同步"
-
-    chunilib = state.source("chunilib:export")
-    assert chunilib is not None
-    assert chunilib.linked and not chunilib.can_sync and chunilib.can_unlink
-    assert chunilib.primary_action == "import"
-    assert state.source("unknown") is None
+    for key in (
+        "kamaitachi",
+        "chunirec:jp2",
+        "chunirec:jp",
+        "chunilib:export",
+        "mixed",
+        "unknown",
+    ):
+        assert state.source(key) is None
 
     rendered = repr(state)
     for secret in (
@@ -182,8 +205,4 @@ async def test_unavailable_kamaitachi_and_malformed_net_cookie_have_safe_actions
     assert net.status == "憑證需要更新"
     assert net.notice == "NET 憑證格式無效，請重新登入。"
 
-    kamaitachi = state.source("kamaitachi")
-    assert kamaitachi is not None
-    assert not kamaitachi.can_sync and not kamaitachi.can_unlink
-    assert kamaitachi.primary_action == "refresh"
-    assert kamaitachi.notice == "Kamaitachi 需由管理員配置並啟用既有整合。"
+    assert state.source("kamaitachi") is None

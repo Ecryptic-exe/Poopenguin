@@ -2,6 +2,9 @@
 
 # Source evidence is verified by raw SHA-256; preserve its original bytes.
 /snapshots/** -text
+/assets/chart_sources/** -text
+/assets/tsaibee/*.json -text
+/assets/tsaibee/catalog/*.json -text
 /outputs/chart-mapping-20261015/** -text
 /vendor/rating_bot/** -text
 *.xlsx binary

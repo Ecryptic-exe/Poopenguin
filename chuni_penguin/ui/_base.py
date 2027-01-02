@@ -261,7 +261,6 @@ class PenguinView(PenguinViewMixin[ContextT], discord.ui.View):
 
 class PenguinLayoutView(PenguinViewMixin[ContextT], discord.ui.LayoutView):
     """Common code for all layout views."""
-    _preserve_timeout_view = True
 
     def __init__(self, ctx: ContextT, *, timeout: float | None = 180.0) -> None:
         discord.ui.LayoutView.__init__(self, timeout=timeout)
@@ -270,33 +269,6 @@ class PenguinLayoutView(PenguinViewMixin[ContextT], discord.ui.LayoutView):
 
     @override
     async def on_timeout(self) -> None:
-        # Remove top-level buttons and selects entirely
-        for item in self.children:
-            if isinstance(item, discord.ui.ActionRow):
-                self.remove_item(item)
+        from .navigation import expire_navigation
 
-        # I'd like to remove all the interactables inside the layout view too,
-        # but that's really complex, since you have to e.g. unwrap TextDisplays
-        # from a Section. That's a problem for another time. For now, just disable
-        # them.
-        for item in self.walk_children():
-            if (
-                isinstance(item, discord.ui.Button)
-                and item.style != discord.ButtonStyle.link
-            ) or isinstance(item, discord.ui.Select):
-                item.disabled = True
-
-        if self.message is not None:
-            from .dismiss import ensure_close
-
-            replacement = discord.ui.LayoutView(timeout=None)
-            for item in tuple(self.children):
-                self.remove_item(item)
-                replacement.add_item(item)
-            ensure_close(replacement, self.ctx.author.id)
-
-            await self.message.edit(
-                view=replacement,
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-        self.stop()
+        await expire_navigation(self)

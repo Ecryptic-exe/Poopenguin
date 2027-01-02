@@ -9,7 +9,6 @@ import pytest
 from chuni_penguin.context import PenguinContext
 from chuni_penguin.ui._base import PenguinLayoutView, PenguinView
 from chuni_penguin.ui.dismiss import (
-    CloseButton,
     CloseView,
     close_response,
     ensure_close,
@@ -147,32 +146,34 @@ async def test_failed_delete_clears_embed_attachments_and_controls_without_data_
 
 
 @pytest.mark.asyncio
-async def test_timeout_disables_embed_controls_and_retains_layout_content():
+async def test_timeout_removes_controls_and_retains_layout_content():
     for view in (PenguinView(context()), PenguinLayoutView(context())):
         if isinstance(view, discord.ui.LayoutView):
             view.add_item(discord.ui.TextDisplay("Retained content"))
+            view.add_item(
+                discord.ui.Container(
+                    discord.ui.Section(
+                        "Course title", accessory=discord.ui.Button(label="Open")
+                    ),
+                )
+            )
         else:
             view.add_item(discord.ui.Button(label="Old action"))
         ensure_close(view, 11)
         view.message = SimpleNamespace(edit=AsyncMock())
         await view.on_timeout()
         replacement = view.message.edit.call_args.kwargs["view"]
-        if not isinstance(view, discord.ui.LayoutView):
-            assert replacement is view and view.is_finished()
-            assert all(item.disabled for item in view.children)
-            assert "/menu" in view.message.edit.call_args.kwargs["content"]
-            continue
-        assert replacement.timeout is None
-        close = next(
-            item
-            for item in replacement.walk_children()
-            if isinstance(item, CloseButton)
-        )
-        assert not close.disabled
-        await close.callback(changed())
-        assert replacement.is_finished()
+        assert view.is_finished()
+        assert "content" not in view.message.edit.call_args.kwargs
         if isinstance(view, discord.ui.LayoutView):
             assert "Retained content" in str(replacement.to_components())
+            assert "Course title" in str(replacement.to_components())
+            assert not any(
+                isinstance(child, discord.ui.Button)
+                for child in replacement.walk_children()
+            )
+        else:
+            assert replacement is None
 
 
 def test_prefix_and_plain_embed_responses_receive_close_without_duplicate_native_controls():

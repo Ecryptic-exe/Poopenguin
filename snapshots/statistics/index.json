@@ -226,5 +226,195 @@
     "observed_at": "2026-10-04T13:33:47.940087+08:00",
     "players": 9952,
     "mapping_evidence": "exact A Song.chunirec_id equals source_url native ID; difficulty from captured manifest"
+  },
+  {
+    "song_id": 2919,
+    "chunirec_id": "169110c4439d3bb2",
+    "difficulty": "EXP",
+    "folder": "169110c4439d3bb2_EXP",
+    "hashes": {
+      "manifest.json": "1c2f0f9a0be0e553fdb6e99412b30f124039ae34fcc8bc6bb84a2a60974733c1",
+      "selected_stats.json": "7bcea6f93b55707dfd7249ebaa499373a0e2fd8db32cd16c8b0c366cc3d8f13e",
+      "embedded_stats.txt": "2315dc97135e7130d7f16b79d30f3fc4edd2ec4eaacc3badec3c83816dab1b54",
+      "rating_score_table.csv": "a18ab217a391d297bf144e4fa8d6c4ed22df653b2414013c009dbf167a49a5ab",
+      "rating_rank_counts.csv": "3e738e10fe0e6b10d810eceb7813c6a25613a66a670ceb5bc499fdb713943ffc",
+      "source.html": "dbf697fe0037f316dfa9a74c9937e66805c1219a1c741bc887da642d276e3a4b",
+      "music.js": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    },
+    "source_url": "https://db.chunirec.net/music/%E8%BD%86%E8%BD%A4%E9%A6%96/169110c4439d3bb2",
+    "observed_at": "2026-10-04T12:00:12.347813+08:00",
+    "players": 3808,
+    "mapping_evidence": "Archived 169110c4439d3bb2_MAS source.html, #urec_pdx E, same song ID, title, level and chart constant."
+  },
+  {
+    "song_id": 2799,
+    "chunirec_id": "18f873c982981e92",
+    "difficulty": "EXP",
+    "folder": "18f873c982981e92_EXP",
+    "hashes": {
+      "manifest.json": "2333d3692f75a1f14a44992b83f896ee3943289cd76f19b90c61649e24e06976",
+      "selected_stats.json": "ec02730bb1ec48fe999f212b07570f8084f0e699960807456758f714c54b128a",
+      "embedded_stats.txt": "a021b491491b84b67022121a4dac493e661577b7da131a71348a6ec259c19f63",
+      "rating_score_table.csv": "b1c6efebf26d0b4b56a41515440ea149f6eb6f5b5d275a2c22ff1469fa514680",
+      "rating_rank_counts.csv": "529b57c0bd6a0c9a984b39b07a30cf38fb262d73a30d169b96426ce1d5c60a40",
+      "source.html": "c5b9872f4d0a919dbbb9941997d00f3acb7c0b9ad78743b1a6ab20581ab5cd3a",
+      "music.js": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    },
+    "source_url": "https://db.chunirec.net/music/%E3%82%AD%E3%83%9F%E3%81%A8%E3%83%9C%E3%82%AF%E3%81%B8%E3%81%AE%E8%91%AC%E9%80%81%E6%AD%8C/18f873c982981e92",
+    "observed_at": "2026-10-04T12:00:12.353557+08:00",
+    "players": 5209,
+    "mapping_evidence": "Archived 18f873c982981e92_MAS source.html, #urec_pdx E, same song ID, title, level and chart constant."
+  },
+  {
+    "song_id": 2660,
+    "chunirec_id": "379e125c378792dd",
+    "difficulty": "EXP",
+    "folder": "379e125c378792dd_EXP",
+    "hashes": {
+      "manifest.json": "de095fe2777b5fa4038e45d5d9eb790dea692327560636319e768dc4e56e72f5",
+      "selected_stats.json": "ca3730c2101c74665145ee6d271828d93668344210b56f20b04a8f560fa5d114",
+      "embedded_stats.txt": "aa23d9c95e4e48051deae087fcdce7ca78554f6eb2349458002b31949da4796e",
+      "rating_score_table.csv": "8474b67321104d4af1ff825dfb3faf4a2e0760fe88ab552a29fec10a841f93d1",
+      "rating_rank_counts.csv": "2cebbe513aae1dc2b0be0ed369e52aa962a8b80d413b209a7f0daac3cfa6f7c7",
+      "source.html": "42e8c0ea31b87b1f61a7f02aa83825da17ae587e2f6eede21e09e66600320ed7",
+      "music.js": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    },
+    "source_url": "https://db.chunirec.net/music/What%27s+up%3F+Pop%21/379e125c378792dd",
+    "observed_at": "2026-10-04T12:00:14.121304+08:00",
+    "players": 11550,
+    "mapping_evidence": "Archived 379e125c378792dd_MAS source.html, #urec_pdx E, same song ID, title, level and chart constant."
+  },
+  {
+    "song_id": 972,
+    "chunirec_id": "c3303447de557bb2",
+    "difficulty": "ADV",
+    "folder": "c3303447de557bb2_ADV",
+    "hashes": {
+      "manifest.json": "a9cc230bd2ecafc3eb9730e36b8d4e66215ec5e3fbf9c558f17255c0fd7a4a06",
+      "selected_stats.json": "1f7b2628a2ad57ea7edb055e12cd64d61d35de6873e365077fa4ab04a50b2ebe",
+      "embedded_stats.txt": "5ece06ff55142ac1a8582885db3be411c9f8f43db0b9ebf2704e4d9910368148",
+      "rating_score_table.csv": "f1b6d2523a538e986de05bade6316f2da9a72920520ccac482ae17e119b75c8b",
+      "rating_rank_counts.csv": "addae8e96b0a0e1c79d2efffbbdf0090dcc7ed5401d14bcd6c4a3801155e8478",
+      "source.html": "64dffd4f75498cb222823fa595c054df349fb46230f83e9b5bd0b94441aa5386",
+      "music.js": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    },
+    "source_url": "https://db.chunirec.net/music/%E5%AE%BF%E6%98%9F%E5%AF%A9%E5%88%A4/c3303447de557bb2",
+    "observed_at": "2026-10-04T12:00:15.586742+08:00",
+    "players": 2002,
+    "mapping_evidence": "Archived c3303447de557bb2_MAS source.html, #urec_pdx A, same song ID, title, level and chart constant."
+  },
+  {
+    "song_id": 972,
+    "chunirec_id": "c3303447de557bb2",
+    "difficulty": "EXP",
+    "folder": "c3303447de557bb2_EXP",
+    "hashes": {
+      "manifest.json": "0b21949d274beee545d4a5a5b0519702e5a5f0236fdcbac9ade7920cbb2c8893",
+      "selected_stats.json": "66e1de865188093ab933997c60e1308680434305b931bf8185895275d073926e",
+      "embedded_stats.txt": "5ece06ff55142ac1a8582885db3be411c9f8f43db0b9ebf2704e4d9910368148",
+      "rating_score_table.csv": "cb170b328e16e61cc7cafda85755d8e5d21837a72d58ae513e68f2a898b32827",
+      "rating_rank_counts.csv": "0c992d972eb59b8c73baebd74336dad278b83189f9269d5dbff6df0b813a7473",
+      "source.html": "64dffd4f75498cb222823fa595c054df349fb46230f83e9b5bd0b94441aa5386",
+      "music.js": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    },
+    "source_url": "https://db.chunirec.net/music/%E5%AE%BF%E6%98%9F%E5%AF%A9%E5%88%A4/c3303447de557bb2",
+    "observed_at": "2026-10-04T12:00:15.586742+08:00",
+    "players": 18253,
+    "mapping_evidence": "Archived c3303447de557bb2_MAS source.html, #urec_pdx E, same song ID, title, level and chart constant."
+  },
+  {
+    "song_id": 2888,
+    "chunirec_id": "54d0313d8b11d3bc",
+    "difficulty": "EXP",
+    "folder": "54d0313d8b11d3bc_EXP",
+    "hashes": {
+      "manifest.json": "e2e20efe56e9f3074c62edbb5a20a3301e6c154b3bbe095c5f6e1bded97f1cd2",
+      "selected_stats.json": "26f1926335ad16bf6dd7c7e9cfc8d3fb840df58f5a3db87324557d34d81e163c",
+      "embedded_stats.txt": "ed0a1ccc9e6bd0457a4b7f275ba7058ff81ca69a8f615fd75313748f0182a8d4",
+      "rating_score_table.csv": "6e56e450becef5cc9a15c17016364e1d92268d5620ea2b1c4a5cb6324d9f734d",
+      "rating_rank_counts.csv": "43afb05ef0d5f0f9fb18c6b1b13bcd6e31c7e9aa205edb43ac41b7f08e58c63d",
+      "source.html": "9fd5604a9b5b38c908ff56745e30f9352f18b0317b4a5dc6f09bd02d014ded35",
+      "music.js": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    },
+    "source_url": "https://db.chunirec.net/music/hyperreality/54d0313d8b11d3bc",
+    "observed_at": "2026-10-04T12:00:16.486420+08:00",
+    "players": 1900,
+    "mapping_evidence": "Archived 54d0313d8b11d3bc_MAS source.html, #urec_pdx E, same song ID, title, level and chart constant."
+  },
+  {
+    "song_id": 2907,
+    "chunirec_id": "e39c2f821d9046c9",
+    "difficulty": "EXP",
+    "folder": "e39c2f821d9046c9_EXP",
+    "hashes": {
+      "manifest.json": "bdd4aaa9196bbba5dc88fa7a85bf21531d7038977ea083c547b69abc0bd9bfda",
+      "selected_stats.json": "e38cc02bf9a6569e458d81ab9b804579badec10cb8c9b0dc46cdffca2cda9c91",
+      "embedded_stats.txt": "a58a53eb63b6d298e37f268af847bbaefa316ac718a8ab86fc8560a9b3d10ee2",
+      "rating_score_table.csv": "bb0a264da339c19dde8f9b28b35697310ca650919b562716cee139f51ea5cd00",
+      "rating_rank_counts.csv": "b34cc0ac11b7ae4dd2d543c62de105ed4c40e9539a9a0921f15bd2d22bb97a49",
+      "source.html": "eec4203cc1eaffc1594b8db850d44019fbfe5d7c582ce96bab014b8ccc950eb2",
+      "music.js": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    },
+    "source_url": "https://db.chunirec.net/music/AiAe/e39c2f821d9046c9",
+    "observed_at": "2026-10-04T12:00:17.986337+08:00",
+    "players": 2023,
+    "mapping_evidence": "Archived e39c2f821d9046c9_MAS source.html, #urec_pdx E, same song ID, title, level and chart constant."
+  },
+  {
+    "song_id": 2892,
+    "chunirec_id": "5ca773f93eddfada",
+    "difficulty": "EXP",
+    "folder": "5ca773f93eddfada_EXP",
+    "hashes": {
+      "manifest.json": "5ed26ac8a90d0763e0d1a001c10a531ebfd58dc47c8c5029ff428c027a18dc29",
+      "selected_stats.json": "26ba70e0553c63d35d87d9c1a5adae167d3fdcc0a14d32e756360c108cba872b",
+      "embedded_stats.txt": "7263acabfc590c67703ce3b41fc738b66fb0dbee6af03e38ffc79822b9d90504",
+      "rating_score_table.csv": "314ec07738dbab752c4747b1334734add5a14c38fa4b6f56bdbc83d3bda5f79c",
+      "rating_rank_counts.csv": "b087539c51e70901efef357e2a2b7a005f25bac5179718bfa4468ae045cfbc88",
+      "source.html": "78821994a90bfd45f79d6677d2ede7887657da793e975e1a99b9f8c48cca891b",
+      "music.js": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    },
+    "source_url": "https://db.chunirec.net/music/Kaleidoscope/5ca773f93eddfada",
+    "observed_at": "2026-10-04T12:00:18.586987+08:00",
+    "players": 2033,
+    "mapping_evidence": "Archived 5ca773f93eddfada_MAS source.html, #urec_pdx E, same song ID, title, level and chart constant."
+  },
+  {
+    "song_id": 2035,
+    "chunirec_id": "819a7247b0f6ef65",
+    "difficulty": "EXP",
+    "folder": "819a7247b0f6ef65_EXP",
+    "hashes": {
+      "manifest.json": "b5ae3c425db469e048fb7b0765f9180e5f2652584a66e8086a7f9e49842bfa49",
+      "selected_stats.json": "e994a46f75956d18c3ed39da925b8294904afceaf78d4cab530457ced02cc127",
+      "embedded_stats.txt": "8975fd9032ab50e68f9b4e0359816a8eae28c601302339d713b125627d541418",
+      "rating_score_table.csv": "a5764529f820a07e4e164c9f35325d56166216a74678ed8b55b38683d05682aa",
+      "rating_rank_counts.csv": "aeade3d99d3092a01fc1d2aa34a4af96e40508968cc89d7a20484df8acab27f0",
+      "source.html": "2c92b784a1c64b44047f2363e6958662621a23db21068ecc17c5fb494df955de",
+      "music.js": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    },
+    "source_url": "https://db.chunirec.net/music/XL+TECHNO+-More+Dance+Remix-/819a7247b0f6ef65",
+    "observed_at": "2026-10-04T13:25:53.472788+08:00",
+    "players": 14946,
+    "mapping_evidence": "Archived 819a7247b0f6ef65_MAS source.html, #urec_pdx E, same song ID, title, level and chart constant."
+  },
+  {
+    "song_id": 90,
+    "chunirec_id": "d661823a5d82ae83",
+    "difficulty": "EXP",
+    "folder": "d661823a5d82ae83_EXP",
+    "hashes": {
+      "manifest.json": "46cc30a269132436060a562ef28671f0f93b3679085dd3aa195556a96d3e8226",
+      "selected_stats.json": "8bb2567d3e39636e6215d066df174591f8cebedbefddcd51363acad51bfd4815",
+      "embedded_stats.txt": "fdd8fbdeb3fdb54c39d152a6a47ee4abb7e70eeed5c2235293e007bc82ceaf1f",
+      "rating_score_table.csv": "49294b21c36ca8ed0ff497f983f12eb9f69d2b5622aed290874a1f50caf7a9d2",
+      "rating_rank_counts.csv": "fffba0da5f3c15b3de4e6103c63ce4739795daaf222aa69daccb969f396600d0",
+      "source.html": "281038c2790c02911cf50d65eb5661e576ea3f19f05e6a67b7415132991bd46a",
+      "music.js": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    },
+    "source_url": "https://db.chunirec.net/music/L%27%C3%A9pisode/d661823a5d82ae83",
+    "observed_at": "2026-10-04T13:23:27.982804+08:00",
+    "players": 7979,
+    "mapping_evidence": "Archived d661823a5d82ae83_MAS source.html, #urec_pdx E, same song ID, title, level and chart constant."
   }
 ]

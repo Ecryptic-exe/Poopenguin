@@ -8,6 +8,7 @@ from structlog.stdlib import BoundLogger
 
 from chuni_penguin.config import config
 from chuni_penguin.errors import MissingConfiguration
+from chuni_penguin.services import chunirec_lifecycle
 
 from .seeds import SEEDS_DIR, SeedsJSONEncoder
 
@@ -292,7 +293,14 @@ def normalize_title(title: str, *, remove_we_kanji: bool = False) -> str:
     return title
 
 
+def _require_chunirec():
+    if chunirec_lifecycle.ended():
+        msg = "Chunirec has shut down."
+        raise SystemExit(msg)
+
+
 async def update_db(logger: BoundLogger):
+    _require_chunirec()
     token = config.credentials.chunirec_token
 
     if token is None:
@@ -303,6 +311,7 @@ async def update_db(logger: BoundLogger):
         songs = msgspec.json.decode(f.read())
 
     async with aiohttp.ClientSession() as client:
+        _require_chunirec()
         resp = await client.get(
             f"https://api.chunirec.net/2.0/music/showall.json?token={token}&region=jp2"
         )

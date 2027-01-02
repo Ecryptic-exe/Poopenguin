@@ -1,13 +1,11 @@
 """English and Traditional Chinese text support for CHUNITHM commands.
 
-CHUNITHM uses the guild preference saved by Poopenguin's ``!lang`` command.
-When there is no guild override, it falls back to LB_Penguin's existing
-``[fun]`` language configuration.
+Discord interactions use the player's locale. Text commands and unsupported
+locales use the server preference or the configured default.
 """
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from chuni_penguin.config import config
@@ -17,8 +15,22 @@ from chuni_penguin.utils.ui_messages import MESSAGES
 _CHINESE_UI = {english: chinese for chinese, english in MESSAGES.items()}
 
 
+def discord_language(locale: object) -> str | None:
+    match str(locale):
+        case "zh-TW" | "zh-CN":
+            return "chinese"
+        case "en-US" | "en-GB":
+            return "english"
+        case _:
+            return None
+
+
 def get_chunithm_language(context_or_guild: Any = None) -> str:
     """Get the selected language for a command context, guild, or interaction."""
+    interaction = getattr(context_or_guild, "interaction", None) or context_or_guild
+    if language := discord_language(getattr(interaction, "locale", None)):
+        return language
+
     guild_id = None
     if context_or_guild is not None:
         guild = getattr(context_or_guild, "guild", None)
@@ -85,9 +97,6 @@ _TRADITIONAL_CHINESE = {
     "You are not allowed to use this command.": "你沒有使用此指令的權限。",
     "One of the arguments provided cannot be parsed.": "其中一個參數無法解析。",
     "Timed out trying to connect to the network.": "連線逾時，請稍後再試。",
-    "An error occurred while communicating with the network. Please try again later (or re-login).": "連線時發生錯誤，請稍後再試或重新登入。",
-    "An unknown network error occured trying to connect to the network.": "連線時發生未知網路錯誤，請稍後再試。",
-    "You're missing a quote somewhere. Perhaps you're using the wrong kind of quote (`\"` vs `”`)?": '有一個引號沒有配對。請確認使用的是正確的引號（`"` 或 `”`）。',
     "No matching songs were found.": "找不到符合的曲目。",
     "No scores found.": "找不到成績。",
     "Choose a supported catalog version from the suggestions.": "請從提示選單選擇支援的曲庫版本。",
@@ -108,58 +117,6 @@ def translate_chunithm_text(text: str | None, language: str) -> str | None:
     translated = _TRADITIONAL_CHINESE.get(text)
     if translated is not None:
         return translated
-
-    match = re.fullmatch(
-        r"CHUNITHM-NET error (\d+)\. Please retry or log in again\.", text
-    )
-    if match:
-        return f"CHUNITHM-NET 錯誤 {match.group(1)}。請重試或重新登入。"
-
-    match = re.fullmatch(
-        r"You're too fast\. Take a break for ([0-9.]+) seconds\.", text
-    )
-    if match:
-        return f"操作過於頻繁，請休息 {match.group(1)} 秒後再試。"
-
-    if text.startswith("The token has expired. Please log in again with "):
-        prefix_end = text.find(" in my DMs.")
-        login_command = text[
-            len("The token has expired. Please log in again with ") : prefix_end
-        ]
-        return (
-            f"登入權杖已過期。請在私人訊息中使用 {login_command} 重新登入。\n\n"
-            "避免頻繁登出：\n"
-            "- 請勿在使用機器人與直接瀏覽 CHUNITHM-NET 之間快速切換\n"
-            "- 請使用獨立的無痕視窗登入\n"
-            "- 建議使用 SEGA ID，而非社群媒體帳號（尤其是 Twitter）"
-        )
-
-    if text.startswith("Bad argument: "):
-        detail, separator, help_text = text.partition(
-            "\nView help for this command with "
-        )
-        detail = "參數錯誤：" + ui_text(language, detail[len("Bad argument: ") :])
-        if separator:
-            return detail + "\n使用 " + help_text + " 查看此指令的說明。"
-        return detail
-
-    if text.startswith(
-        "An error occurred while communicating with the network. Please try again later"
-    ):
-        return "網路通訊時發生錯誤，請稍後再試或重新登入。"
-
-    if text.startswith(
-        "An unknown network error occured trying to connect to the network."
-    ):
-        return "連線時發生未知網路錯誤，請稍後再試。"
-
-    if text.startswith("Missing required argument: "):
-        argument = text[len("Missing required argument: ") :].splitlines()[0]
-        return f"缺少必要參數：{argument}\n請查看指令說明。"
-
-    if text.startswith("An HTTP error occured while communicating with the network: "):
-        code = text.rsplit("`", 2)[-2] if text.count("`") >= 2 else ""
-        return f"與網路通訊時發生 HTTP 錯誤：`{code}`"
 
     # Token output is intentionally handled as one UI message so its secret
     # value is never modified or exposed by the translator.
@@ -190,6 +147,7 @@ def localize_chunithm_embed(embed, language: str):
 
 
 __all__ = (
+    "discord_language",
     "get_chunithm_language",
     "localize_chunithm_embed",
     "t",

@@ -6,7 +6,7 @@ import discord
 from discord.ext.commands import Context
 
 from chuni_penguin.utils import floor_to_ndp
-from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, ui_text
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
 from ._pagination import FormatPageReturn, ListPageSource, PaginationView
 from .components.score_card_embed import ScoreCardEmbed
@@ -109,7 +109,7 @@ class B30PageSource(ListPageSource["Score"]):
         if self.has_estimated_play_rating:
             lines.append(ui_text(menu.ctx, "缺少已確認定數的單曲 Rating 為估算值。"))
         if not page:
-            lines.append(ui_text(menu.ctx, "此組別沒有來源紀錄。"))
+            lines.append(t(get_chunithm_language(menu.ctx), "No scores yet.", "尚無成績。"))
         if lines:
             kwargs["content"] = "\n".join(lines)
 

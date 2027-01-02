@@ -28,9 +28,9 @@ from discord.ext import commands
 
 from chuni_penguin.ui.dismiss import dismiss_message
 from chuni_penguin.ui.owner_view import bind_owner_view
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language
 
-from .config import load_settings
-from .i18n import get_guild_language, t
+from .i18n import t
 from .keyword_manager import KeywordError, KeywordManager
 
 # How many keyword sets are shown per page in the `!keyword list` menu.
@@ -104,9 +104,9 @@ class KeywordMenu(discord.ui.View):
 
         self.previous_button.label = t(language, "Previous", "上一頁")
         self.next_button.label = t(language, "Next", "下一頁")
-        self.jump_button.label = t(language, "🔢 Jump", "🔢 跳頁")
-        self.search_button.label = t(language, "🔍 Search", "🔍 搜尋")
-        self.clear_button.label = t(language, "Clear Search", "清除搜尋")
+        self.jump_button.label = t(language, "Jump", "跳頁")
+        self.search_button.label = t(language, "Search", "搜尋")
+        self.clear_button.label = t(language, "Clear", "清除搜尋")
         self.close_button.label = t(language, "Close", "關閉")
 
         bind_owner_view(self, ctx.author.id, ctx=ctx)
@@ -120,9 +120,18 @@ class KeywordMenu(discord.ui.View):
         start = self.current_page * self.page_size
         page_items = self.filtered_items[start:start + self.page_size]
 
+        self.clear_items()
+        if total_pages > 1:
+            for button in (self.previous_button, self.next_button, self.jump_button):
+                self.add_item(button)
+        self.add_item(self.search_button)
+        if self.search_term:
+            self.add_item(self.clear_button)
+        self.add_item(self.close_button)
+
         title = t(self.language, "Keyword Sets", "關鍵詞組")
         if self.search_term:
-            title += t(self.language, f' — search: "{self.search_term}"', f"－搜尋：「{self.search_term}」")
+            title += f" · {self.search_term[:100]}"
 
         embed = discord.Embed(title=title, color=discord.Color.blue())
 
@@ -132,8 +141,7 @@ class KeywordMenu(discord.ui.View):
         else:
             for set_id, s in page_items:
                 enabled = s.get("enabled", True)
-                status = t(self.language, "✅ enabled", "✅ 已啟用") if enabled else \
-                    t(self.language, "❌ disabled", "❌ 已停用")
+                status = t(self.language, "On", "啟用") if enabled else t(self.language, "Off", "停用")
                 keywords = s.get("keywords", [])
                 kw_preview = ", ".join(f"`{k}`" for k in keywords[:8])
                 if len(keywords) > 8:
@@ -144,16 +152,13 @@ class KeywordMenu(discord.ui.View):
                 embed.add_field(
                     name=set_id,
                     value=t(self.language,
-                        f"{status} | {rate}% trigger rate | {len(keywords)} keywords, {len(s.get('responses', []))} responses\n{kw_preview}",
-                        f"{status} | 觸發機率 {rate}% | {len(keywords)} 個關鍵詞，{len(s.get('responses', []))} 個回應\n{kw_preview}"),
+                        f"{status} · {rate}% · Keywords {len(keywords)} · Replies {len(s.get('responses', []))}\n{kw_preview}",
+                        f"{status} · 觸發 {rate}% · 關鍵詞 {len(keywords)} · 回應 {len(s.get('responses', []))}\n{kw_preview}"),
                     inline=False
                 )
 
-        embed.set_footer(text=t(self.language,
-            f"Page {self.current_page + 1}/{total_pages} | {len(self.filtered_items)} set(s) | "
-            f"Use `!keyword info <id>` for full details.",
-            f"第 {self.current_page + 1}/{total_pages} 頁 | 共 {len(self.filtered_items)} 個關鍵詞組 | "
-            f"使用 `!keyword info <id>` 查看完整詳情。"))
+        if total_pages > 1:
+            embed.set_footer(text=f"{self.current_page + 1}/{total_pages}")
         return embed
 
     async def apply_search(self, interaction: discord.Interaction, term: str):
@@ -222,7 +227,7 @@ class KeywordShowMenu(discord.ui.View):
 
         self.previous_button.label = t(language, "Previous", "上一頁")
         self.next_button.label = t(language, "Next", "下一頁")
-        self.jump_button.label = t(language, "🔢 Jump", "🔢 跳頁")
+        self.jump_button.label = t(language, "Jump", "跳頁")
         self.close_button.label = t(language, "Close", "關閉")
 
         if self._total_pages() <= 1:
@@ -242,20 +247,12 @@ class KeywordShowMenu(discord.ui.View):
         page_responses = self.responses[start:start + self.RESPONSE_PAGE_SIZE]
 
         embed = discord.Embed(
-            title=t(self.language, f"Keyword Set: {self.set_id}", f"關鍵詞組：{self.set_id}"),
+            title=self.set_id,
+            description=t(self.language, "Enabled", "已啟用") if self.s.get("enabled", True)
+                else t(self.language, "Disabled", "已停用"),
             color=discord.Color.blue()
         )
-        embed.add_field(
-            name=t(self.language, "Status", "狀態"),
-            value=t(self.language, "Enabled", "已啟用") if self.s.get("enabled", True)
-            else t(self.language, "Disabled", "已停用"),
-            inline=True
-        )
-        embed.add_field(
-            name=t(self.language, "Trigger Rate", "觸發機率"),
-            value=f"{self.s.get('trigger_rate', 100)}%",
-            inline=True
-        )
+        embed.description += f" · {self.s.get('trigger_rate', 100)}%"
         keywords = self.s.get("keywords", [])
         embed.add_field(
             name=t(self.language, "Keywords", "關鍵詞"),
@@ -273,9 +270,8 @@ class KeywordShowMenu(discord.ui.View):
             value=responses_value,
             inline=False
         )
-        embed.set_footer(text=t(self.language,
-            f"Response page {self.current_page + 1}/{total_pages} | {len(self.responses)} response(s) total.",
-            f"回應第 {self.current_page + 1}/{total_pages} 頁 | 共 {len(self.responses)} 個回應。"))
+        if total_pages > 1:
+            embed.set_footer(text=f"{self.current_page + 1}/{total_pages}")
         return embed
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -311,7 +307,7 @@ class KeywordsCog(commands.Cog, name="keywords"):
         self.manager = KeywordManager()
 
     def _lang(self, ctx):
-        return get_guild_language(load_settings(), ctx.guild.id)
+        return get_chunithm_language(ctx)
 
     async def cog_check(self, ctx):
         # Usable by anyone, but only in a server (not DMs), since ctx.guild
@@ -321,7 +317,7 @@ class KeywordsCog(commands.Cog, name="keywords"):
         return ctx.guild is not None
 
     async def cog_command_error(self, ctx, error):
-        language = self._lang(ctx) if ctx.guild else "english"
+        language = self._lang(ctx)
         if isinstance(error, commands.CheckFailure):
             await ctx.send(t(language,
                 "You need administrator permissions to manage keyword sets.",
@@ -329,8 +325,7 @@ class KeywordsCog(commands.Cog, name="keywords"):
             return
         if isinstance(error, commands.MissingRequiredArgument):
             await ctx.send(t(language,
-                f"Missing argument: `{error.param.name}`. Use `!help keyword` for usage.",
-                f"缺少參數：`{error.param.name}`。使用 `!help keyword` 查看用法。"))
+                f"Missing `{error.param.name}`.", f"缺少 `{error.param.name}`。"))
             return
         if isinstance(error.__cause__, KeywordError) or isinstance(error, KeywordError):
             msg = str(error.__cause__ or error)
@@ -344,16 +339,8 @@ class KeywordsCog(commands.Cog, name="keywords"):
         """Manage global keyword-triggered response sets."""
         language = self._lang(ctx)
         await ctx.send(t(language,
-            "Keyword set management. Subcommands: `list`, `info <id>`, `create <id>`, "
-            "`delete <id>`, `enable <id>`, `disable <id>`, `addkeyword <id> <kw>`, "
-            "`removekeyword <id> <kw>`, `addresponse <id> <text>`, `removeresponse <id> <index>`, "
-            "`rate <id> <0-100>`.\n"
-            "Use `!help keyword` for full details.",
-            "關鍵詞組管理。子命令：`list`、`info <id>`、`create <id>`、`delete <id>`、"
-            "`enable <id>`、`disable <id>`、`addkeyword <id> <關鍵詞>`、"
-            "`removekeyword <id> <關鍵詞>`、`addresponse <id> <回應內容>`、`removeresponse <id> <索引>`、"
-            "`rate <id> <0-100>`。\n"
-            "使用 `!help keyword` 查看完整說明。"))
+            f"`{ctx.clean_prefix}keyword list` · `{ctx.clean_prefix}keyword info <id>`",
+            f"`{ctx.clean_prefix}keyword list` · `{ctx.clean_prefix}keyword info <組名>`"))
 
     @keyword.command(name="list", description="Lists all keyword sets in a browsable, searchable menu.")
     async def keyword_list(self, ctx, *, search: str = None):
@@ -396,10 +383,7 @@ class KeywordsCog(commands.Cog, name="keywords"):
         language = self._lang(ctx)
         self.manager.create_set(set_id)
         await ctx.send(t(language,
-            f"Created keyword set `{set_id}`. Add keywords with `!keyword addkeyword {set_id} <word>` "
-            f"and responses with `!keyword addresponse {set_id} <text>`.",
-            f"已建立關鍵詞組 `{set_id}`。使用 `!keyword addkeyword {set_id} <關鍵詞>` 新增關鍵詞，"
-            f"使用 `!keyword addresponse {set_id} <內容>` 新增回應。"))
+            f"Created `{set_id}`.", f"已建立關鍵詞組 `{set_id}`。"))
 
     @keyword.command(name="delete", description="Deletes a keyword set entirely.")
     @commands.has_guild_permissions(administrator=True)

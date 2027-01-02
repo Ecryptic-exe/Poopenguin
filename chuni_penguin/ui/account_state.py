@@ -1,23 +1,18 @@
 # ruff: noqa: RUF001
 """Safe, read-only account state for the interactive account panel."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import discord
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from chuni_penguin.database import Cookie, PlayerSource
 from chuni_penguin.services.native_scores import PartialScoreSync
-from chuni_penguin.utils.chunithm_i18n import ui_text
+from chuni_penguin.services.net_session import current_net_session, net_identity
+from chuni_penguin.utils.chunithm_i18n import get_chunithm_language, t, ui_text
 
-ACCOUNT_SOURCES = (
-    ("CHUNITHM-NET", "net"),
-    ("Chunirec", "chunirec:jp2"),
-    ("Chunilib 匯出檔", "chunilib:export"),
-)
-LEGACY_SOURCES = (("Kamaitachi", "kamaitachi"), ("Chunirec jp", "chunirec:jp"))
-CHUNILIB_URL = "https://chuni.tsaibee.org/"
+ACCOUNT_SOURCES = (("CHUNITHM-NET", "net"),)
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,221 +28,141 @@ class AccountSourceState:
     can_unlink: bool
     can_logout: bool
     can_token: bool
-    primary_label: str
-    primary_action: str
+    primary_label: str | None
+    primary_action: str | None
     notice: str | None = None
     needs_attention: bool = False
+    profile_marker: object | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def display_name(self) -> str:
+        return self.label
 
 
 @dataclass(frozen=True, slots=True)
 class AccountState:
     sources: tuple[AccountSourceState, ...]
-    hidden_sources: tuple[AccountSourceState, ...] = ()
 
     def source(self, key: str) -> AccountSourceState | None:
-        """Return one source's state, or ``None`` when the key is unknown."""
-        return next(
-            (
-                source
-                for source in (*self.sources, *self.hidden_sources)
-                if source.key == key
-            ),
-            None,
-        )
+        """Only NET can be resolved, including on cards from previous versions."""
+        if key != "net":
+            return None
+        return next((source for source in self.sources if source.key == key), None)
 
 
 def _sync_status(status: str | None, ctx=None) -> str | None:
     if status is None:
         return None
     return {
-        "partial; recent scores read": ui_text(ctx, "部分同步 · 已讀取最近遊玩"),
+        "partial; recent scores read": t(
+            get_chunithm_language(ctx),
+            "Sync incomplete · Some data read",
+            "同步未完成 · 已讀取部分資料",
+        ),
         "failed": ui_text(ctx, "同步失敗"),
         "synced": ui_text(ctx, "已同步"),
-        "failed; previous snapshot retained": ui_text(ctx, "同步失敗，先前資料已保留"),
-        "failed; partial cache possible": ui_text(ctx, "同步失敗，快取可能部分更新"),
+        "failed; previous snapshot retained": ui_text(ctx, "同步失敗"),
+        "failed; partial cache possible": ui_text(ctx, "同步失敗"),
     }.get(status)
 
 
 async def load_account_state(ctx) -> AccountState:
     """Read the caller's account rows and return only safe UI-facing state."""
+    database = getattr(ctx.bot, "database", None)
+    previous = current_net_session(database, ctx.author.id)
     async with ctx.bot.begin_db_read() as db:
-        rows = await db.execute(
-            select(
-                PlayerSource.source,
-                PlayerSource.status,
-                PlayerSource.synced_at,
-                (PlayerSource.credential != "").label("has_credential"),
-                (PlayerSource.payload != "").label("has_snapshot"),
-            ).where(PlayerSource.discord_id == ctx.author.id)
-        )
-        sources = {row.source: row for row in rows}
-        header = "#LWP-Cookies-2.0"
-        cookie = (
+        row = (
             await db.execute(
-                select(
-                    (Cookie.cookie != "").label("linked"),
-                    (func.substr(Cookie.cookie, 1, len(header)) == header).label(
-                        "usable"
-                    ),
-                    (Cookie.kamaitachi_token != "").label("kamaitachi"),
-                ).where(Cookie.discord_id == ctx.author.id)
+                select(PlayerSource.status, PlayerSource.synced_at).where(
+                    PlayerSource.discord_id == ctx.author.id,
+                    PlayerSource.source == "net",
+                )
             )
         ).one_or_none()
+        cookie = await db.scalar(
+            select(Cookie.cookie).where(Cookie.discord_id == ctx.author.id)
+        )
 
-    net_cookie_usable = bool(cookie and cookie.usable)
-    net_linked = bool(cookie and cookie.linked)
-    kamaitachi_linked = bool(cookie and cookie.kamaitachi)
-    get_cog = getattr(ctx.bot, "get_cog", None)
-    kamaitachi_ready = get_cog is not None and get_cog("Kamaitachi") is not None
+    identity = net_identity(cookie)
+    entry = current_net_session(database, ctx.author.id)
+    if entry is not None and entry.identity != identity:
+        # A stale read must not hide a concurrent, newer sign-in.
+        if entry is previous:
+            entry.forget_profile()
+        entry = None
+    expired = bool(entry and entry.rejected)
+    usable = identity is not None and not expired
+    linked = bool(cookie)
+    status_code = row.status if row and not (entry and entry.just_linked) else None
+    if usable:
+        status = _sync_status(status_code, ctx) or ui_text(ctx, "已連結")
+        primary_label = ui_text(ctx, "同步成績")
+    elif linked:
+        status = ui_text(ctx, "憑證需要更新")
+        primary_label = ui_text(ctx, "重新登入")
+    else:
+        status = ui_text(ctx, "未連結")
+        primary_label = ui_text(ctx, "登入 NET")
 
-    states = []
-    for label, key in (*ACCOUNT_SOURCES, *LEGACY_SOURCES):
-        row = sources.get(key)
-        last_sync = row.synced_at if row is not None and row.synced_at else None
-
-        status_code = row.status if row else None
-        sync_status = _sync_status(status_code, ctx)
-        failed = bool(status_code and status_code.startswith(("failed", "partial")))
-        if key == "net":
-            states.append(
-                AccountSourceState(
-                    key=key,
-                    label=ui_text(ctx, label),
-                    linked=net_linked,
-                    status=(
-                        (sync_status or ui_text(ctx, "已連結"))
-                        if net_cookie_usable
-                        else ui_text(ctx, "憑證需要更新")
-                        if net_linked
-                        else ui_text(ctx, "未連結")
-                    ),
-                    last_sync=last_sync,
-                    needs_attention=failed or (net_linked and not net_cookie_usable),
-                    can_sync=net_cookie_usable,
-                    can_unlink=False,
-                    can_logout=net_linked,
-                    can_token=net_cookie_usable,
-                    primary_label=ui_text(ctx, "同步成績")
-                    if net_cookie_usable
-                    else ui_text(ctx, "重新登入") if net_linked else ui_text(ctx, "登入 NET"),
-                    primary_action="run_sync" if net_cookie_usable else "login",
-                    notice=(
-                        ui_text(ctx, "NET 憑證格式無效，請重新登入。")
-                        if net_linked and not net_cookie_usable
-                        else None
-                    ),
-                )
-            )
-        elif key == "kamaitachi":
-            notice = (
-                ui_text(ctx, "Kamaitachi 需由管理員配置並啟用既有整合。")
-                if not kamaitachi_ready
-                else None
-            )
-            states.append(
-                AccountSourceState(
-                    key=key,
-                    label=ui_text(ctx, label),
-                    linked=kamaitachi_linked,
-                    status=(
-                        (sync_status or ui_text(ctx, "已連結"))
-                        if kamaitachi_linked
-                        else ui_text(ctx, "未連結")
-                    ),
-                    last_sync=last_sync,
-                    needs_attention=failed,
-                    can_sync=kamaitachi_linked and kamaitachi_ready,
-                    can_unlink=False,
-                    can_logout=False,
-                    can_token=False,
-                    primary_label=(
-                        ui_text(ctx, "重新整理")
-                        if not kamaitachi_ready
-                        else ui_text(ctx, "同步")
-                        if kamaitachi_linked
-                        else ui_text(ctx, "連結")
-                    ),
-                    primary_action=(
-                        "refresh"
-                        if not kamaitachi_ready
-                        else "run_sync"
-                        if kamaitachi_linked
-                        else "link_source"
-                    ),
-                    notice=notice,
-                )
-            )
-        elif key.startswith("chunirec:"):
-            linked = bool(row and row.has_credential)
-            status = ui_text(ctx, "已連結") if linked else ui_text(ctx, "未連結")
-            expired = bool(
-                linked and row and row.status == "failed; invalid credential"
-            )
-            if expired:
-                status = ui_text(ctx, "憑證已失效")
-            if sync_status is not None:
-                status = f"{status} · {sync_status}"
-            states.append(
-                AccountSourceState(
-                    key=key,
-                    label=ui_text(ctx, label),
-                    linked=linked,
-                    status=status,
-                    last_sync=last_sync,
-                    needs_attention=failed,
-                    can_sync=linked and not expired,
-                    can_unlink=linked,
-                    can_logout=False,
-                    can_token=False,
-                    primary_label=ui_text(ctx, "同步成績")
-                    if linked and not expired
-                    else ui_text(ctx, "重新連結")
-                    if expired
-                    else ui_text(ctx, "連結帳號"),
-                    primary_action="run_sync"
-                    if linked and not expired
-                    else "link_source",
-                )
-            )
-        else:
-            imported = bool(row and row.has_snapshot)
-            states.append(
-                AccountSourceState(
-                    key=key,
-                    label=ui_text(ctx, label),
-                    linked=imported,
-                    status=ui_text(ctx, "已匯入")
-                    if imported
-                    else ui_text(ctx, "未匯入"),
-                    last_sync=last_sync,
-                    can_sync=False,
-                    can_unlink=imported,
-                    can_logout=False,
-                    can_token=False,
-                    primary_label=ui_text(ctx, "匯入檔案"),
-                    primary_action="import",
-                    notice=ui_text(
-                        ctx,
-                        "[開啟 Chunilib]({0}) 取得自己的 player-data JSON，再按「匯入檔案」私下傳送。",
-                        CHUNILIB_URL,
-                    ),
-                )
-            )
-
-    return AccountState(
-        tuple(states[: len(ACCOUNT_SOURCES)]), tuple(states[len(ACCOUNT_SOURCES) :])
+    label, key = ACCOUNT_SOURCES[0]
+    failed = bool(status_code and status_code.startswith(("failed", "partial")))
+    net = AccountSourceState(
+        key=key,
+        label=ui_text(ctx, label),
+        linked=linked,
+        status=status,
+        last_sync=row.synced_at if row else None,
+        needs_attention=failed if usable else linked,
+        can_sync=usable,
+        can_unlink=False,
+        can_logout=linked,
+        can_token=usable,
+        primary_label=primary_label,
+        primary_action="run_sync" if usable else "login",
+        profile_marker=entry.marker if usable and entry else None,
+        notice=t(
+            get_chunithm_language(ctx),
+            "NET login expired. Sign in again with /login.",
+            "NET 登入已過期，請使用 /login 重新登入。",
+        )
+        if expired
+        else ui_text(ctx, "NET 憑證格式無效，請重新登入。")
+        if linked and not usable
+        else None,
     )
+    return AccountState((net,))
+
+
+def _private_profile(ctx, source):
+    marker = getattr(source, "profile_marker", None)
+    interaction = getattr(ctx, "interaction", None)
+    if (
+        marker is None
+        or getattr(getattr(interaction, "user", None), "id", None) != ctx.author.id
+    ):
+        return None
+    # Editing an existing public message cannot make it ephemeral.
+    panel = getattr(ctx, "panel_session", None)
+    if getattr(panel, "owner_id", ctx.author.id) != ctx.author.id:
+        return None
+    target = (
+        getattr(ctx, "response", None)
+        or getattr(panel, "message", None)
+        or getattr(interaction, "message", None)
+    )
+    if target is not None:
+        if getattr(getattr(target, "flags", None), "ephemeral", False) is not True:
+            return None
+    elif getattr(ctx, "_panel_private", False) is not True:
+        return None
+    entry = current_net_session(getattr(ctx.bot, "database", None), ctx.author.id)
+    return entry if entry and entry.marker is marker else None
 
 
 def account_embed(
     ctx, source: AccountSourceState, notice: str | None = None
 ) -> discord.Embed:
-    """Present safe metadata for the selected source; other sources live in the selector."""
-    title = (
-        f"Chunirec · {source.key.split(':')[1]}"
-        if source.key.startswith("chunirec:")
-        else source.label
-    )
+    """Show NET status and the last complete sync when available."""
     description = f"**{source.status}**"
     if notice:
         description += "\n" + notice[:3000]
@@ -255,7 +170,7 @@ def account_embed(
         description += "\n" + source.notice
 
     embed = discord.Embed(
-        title=title,
+        title=source.display_name,
         description=description,
         color=0xB16A12
         if source.needs_attention
@@ -263,7 +178,18 @@ def account_embed(
         if source.linked
         else 0x5865F2,
     )
-    embed.set_author(name=ui_text(ctx, "主資料介面"))
+    profile = _private_profile(ctx, source)
+    if profile and profile.username:
+        name = discord.utils.escape_mentions(
+            discord.utils.escape_markdown(profile.username)
+        )
+        embed.add_field(
+            name=t(get_chunithm_language(ctx), "Player", "玩家名稱"),
+            value=name[:1024],
+            inline=True,
+        )
+    if profile and profile.rating is not None:
+        embed.add_field(name="Rating", value=f"{profile.rating:.2f}", inline=True)
     if source.last_sync:
         try:
             instant = datetime.fromisoformat(source.last_sync)
@@ -273,27 +199,29 @@ def account_embed(
                 else source.last_sync
             )
         except ValueError:
-            updated = ui_text(ctx, "來源未提供時間")
-    else:
-        updated = ui_text(ctx, "尚無成功紀錄")
-    label = "最後成功匯入" if source.key == "chunilib:export" else "最後成功同步"
-    embed.add_field(name=ui_text(ctx, label), value=updated, inline=False)
-    embed.set_footer(text=ui_text(ctx, "只有開啟者能操作 · 逾時請重新開啟 /account"))
+            return embed
+        embed.add_field(name=ui_text(ctx, "最後成功同步"), value=updated, inline=False)
     return embed
 
 
+def sync_changed_notice(ctx):
+    return t(
+        get_chunithm_language(ctx),
+        "Your NET account changed. Check /account and sync again.",
+        "NET 帳號已變更。請到 /account 確認帳號後重新同步。",
+    )
+
+
 def partial_sync_notice(ctx, partial: PartialScoreSync) -> str:
+    language = ctx if isinstance(ctx, str) else get_chunithm_language(ctx)
     if partial.detail_count is not None and partial.detail_count < partial.recent:
-        return ui_text(
-            ctx,
-            "{0} returned {1} recent plays. Details completed for {2}/{1}. Personal bests have not been requested. Retry sync later.",
-            partial.source,
-            partial.recent,
-            partial.detail_count,
+        return t(
+            language,
+            f"Read {partial.detail_count}/{partial.recent} recent play details. Sync incomplete. Previous data kept.",
+            f"已讀取最近遊玩明細 {partial.detail_count}/{partial.recent} 筆。同步未完成，保留上次成功的資料。",
         )
-    return ui_text(
-        ctx,
-        "{0} returned {1} recent plays. Personal bests could not be fully retrieved. Retry sync later.",
-        partial.source,
-        partial.recent,
+    return t(
+        language,
+        f"Read {partial.recent} recent plays. Best scores incomplete. Sync incomplete. Previous data kept.",
+        f"已讀取最近遊玩 {partial.recent} 筆，最佳成績不完整。同步未完成，保留上次成功的資料。",
     )

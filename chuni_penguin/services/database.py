@@ -458,6 +458,9 @@ class PendingKamaitachiImportQueries:
         await self._writer.execute(query)
 
 
+type ScoreWriteGuard = Callable[[AsyncSession | None], Awaitable[None]]
+
+
 class PersonalBestQueries:
     __slots__ = ("_read_sessionmaker", "_writer")
 
@@ -470,7 +473,12 @@ class PersonalBestQueries:
         self._read_sessionmaker = read_sessionmaker
 
     async def upsert_personal_bests(
-        self, discord_id: int, network: str, scores: Sequence[Score]
+        self,
+        discord_id: int,
+        network: str,
+        scores: Sequence[Score],
+        *,
+        validate_write: ScoreWriteGuard | None = None,
     ) -> Sequence[PersonalBest]:
         if not scores:
             return []
@@ -600,8 +608,20 @@ class PersonalBestQueries:
 
             params.append(param)
 
-        result = await self._writer.execute(query.returning(PersonalBest), params)
+        statement = query.returning(PersonalBest)
+        if validate_write is None:
+            result = await self._writer.execute(statement, params)
+        else:
+            # A queued write can wait behind other transactions. Validate with
+            # the writer's own session, then recheck in-memory invalidation
+            # before it can commit. A stale batch rolls back in WriterQueue.
+            async def guarded(session: AsyncSession):
+                await validate_write(session)
+                rows = await session.execute(statement, params)
+                await validate_write(None)
+                return rows
 
+            result = await self._writer.execute_fn(guarded)
         return result.scalars().all()
 
 

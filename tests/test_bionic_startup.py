@@ -18,7 +18,7 @@ URL = "http://localhost:1234/v1"
 def env_file(tmp_path, monkeypatch):
     for key in ("LM_STUDIO_BASE_URL", "LM_STUDIO_MODEL", "LM_STUDIO_VISION_MODEL"):
         monkeypatch.delenv(key, raising=False)
-    path = tmp_path / ".env"
+    path = tmp_path / "bionic.fixture.env"
     path.write_text(
         "TOKEN=synthetic-token\nBOT_COGS_EXTRA=poopenguin.ai_cog\n"
         f"LM_STUDIO_BASE_URL={URL}\nLM_STUDIO_MODEL={TEXT}\n"

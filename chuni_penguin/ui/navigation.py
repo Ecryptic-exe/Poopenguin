@@ -1,13 +1,11 @@
-"""Global menu/help navigation for the existing owner-bound panels."""
+"""Navigation for the explicit text menu and help manual."""
 
 import asyncio
-from contextlib import suppress
 
 import discord
 
 from chuni_penguin.utils.chunithm_i18n import ui_text
 
-MENU_ID = "penguin:navigation:menu"
 HELP_ID = "penguin:navigation:help"
 
 # Only list features whose commands are actually loaded. These are the existing
@@ -82,26 +80,17 @@ def menu_categories(ctx):
 def main_menu_embed(ctx):
     categories = menu_categories(ctx)
     lines = [
-        f"{emoji} **{label}** — {features}" for _, label, emoji, features in categories
+        f"{emoji} **{label}**\n{features}" for _, label, emoji, features in categories
     ]
     groups = ["\n".join(lines[index : index + 2]) for index in range(0, len(lines), 2)]
     embed = discord.Embed(
         title=ui_text(ctx, "Poop Penguin bot 主選單"),
-        description=ui_text(
-            ctx,
-            "*點下方按鈕選功能。\n其他指令輸入 `/` 就看得到。*",
-        )
-        + "\n\n"
-        + "\n\n".join(groups),
+        description="\n\n".join(groups),
         color=0x57B9CF,
     )
     avatar = getattr(getattr(ctx.bot, "user", None), "display_avatar", None)
     if avatar is not None:
         embed.set_thumbnail(url=str(avatar.url))
-    name = getattr(ctx.author, "display_name", None) or getattr(ctx.author, "name", "")
-    embed.set_footer(
-        text=ui_text(ctx, "{0} · 只有開啟者能操作 · 閒置 10 分鐘後逾時", name[:100])
-    )
     return embed
 
 
@@ -124,89 +113,29 @@ async def navigation_check(ctx, interaction, view=None):
         or getattr(view, "_navigation_expired", False)
         or view.is_finished()
     ):
-        await _notice(ctx, interaction, "此頁面已失效，請使用 /menu 重新開啟。")
+        await _notice(ctx, interaction, "已關閉。")
         return False
     return True
 
 
-class NavigationButton(discord.ui.Button):
-    def __init__(self, ctx, target="menu", *, row=None):
+class HelpButton(discord.ui.Button):
+    def __init__(self, ctx, *, row=None):
         super().__init__(
-            label=ui_text(ctx, "返回主選單" if target == "menu" else "說明"),
-            emoji="⬅️" if target == "menu" else "❓",
-            custom_id=MENU_ID if target == "menu" else HELP_ID,
+            label=ui_text(ctx, "說明"),
+            custom_id=HELP_ID,
             row=row,
         )
-        self.ctx, self.target = ctx, target
+        self.ctx = ctx
 
     async def callback(self, interaction):
-        await open_navigation(self.ctx, interaction, self.target, origin=self.view)
-
-
-def add_back_button(ctx, view):
-    """One-line opt-in for a View; ensure_close also calls this on rebuilds."""
-    if (
-        ctx is None
-        or getattr(ctx, "bot", None) is None
-        or isinstance(view, discord.ui.LayoutView)
-        or getattr(view, "_menu_navigation_disabled", False)
-        or getattr(view, "_is_main_menu", False)
-        or getattr(view, "_navigation_expired", False)
-        or getattr(view, "_panel_inactive", False)
-        or any(getattr(item, "custom_id", None) == MENU_ID for item in view.children)
-    ):
-        return view
-    used = [0] * 5
-    for item in view.children:
-        row = getattr(item, "_rendered_row", None)
-        if row is None:
-            row = item.row
-        if row is not None:
-            used[row] += item.width
-    row = next((row for row in (4, 3, 2, 1, 0) if used[row] < 5), None)
-    if row is None or len(view.children) >= 25:
-        raise ValueError("Views must reserve one button slot for the main menu")
-    view.add_item(NavigationButton(ctx, row=row))
-    _guard_plain_view(ctx, view)
-    return view
-
-
-def _guard_plain_view(ctx, view):
-    from .owner_view import bind_owner_view
-
-    bind_owner_view(view, ctx.author.id, ctx=ctx)
+        await open_navigation(self.ctx, interaction, "help", origin=self.view)
 
 
 async def expire_navigation(view):
-    """Leave visibly disabled controls and a localized instruction to reopen."""
-    from .owner_view import expire_owner_view, protected_dailyupdate
+    """Retire controls while keeping the displayed result."""
+    from .owner_view import expire_owner_view
 
-    if not protected_dailyupdate(view):
-        return await expire_owner_view(view)
-    # Preserve the existing dailyupdate path, including its cleanup semantics.
-    if getattr(view, "_panel_inactive", False):
-        return
-    view._navigation_expired = True
-    for item in view.walk_children():
-        if (
-            isinstance(item, discord.ui.Button)
-            and item.style == discord.ButtonStyle.link
-        ):
-            continue
-        if hasattr(item, "disabled"):
-            item.disabled = True
-    try:
-        if getattr(view, "message", None) is not None:
-            with suppress(discord.HTTPException):
-                await view.message.edit(
-                    content=ui_text(
-                        view.ctx, "此頁面已逾時，請使用 /menu 或重新執行指令。"
-                    ),
-                    view=view,
-                    allowed_mentions=discord.AllowedMentions.none(),
-                )
-    finally:
-        view.stop()
+    await expire_owner_view(view)
 
 
 async def show_main_menu(ctx):
@@ -238,7 +167,7 @@ async def open_navigation(ctx, interaction, target, *, origin=None):
         updated.panel_session.active_view = origin
     session = session_for(updated)
     if session.closed:
-        await _notice(ctx, interaction, "此頁面已失效，請使用 /menu 重新開啟。")
+        await _notice(ctx, interaction, "已關閉。")
         return
     pending = session.pending_login
     if session.busy and pending is None:

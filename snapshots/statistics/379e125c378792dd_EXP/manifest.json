@@ -1,0 +1,66 @@
+{
+  "task": "single_song_published_rating_score_table",
+  "source_url": "https://db.chunirec.net/music/What%27s+up%3F+Pop%21/379e125c378792dd",
+  "requested_title": "What's up? Pop!",
+  "difficulty": "EXPERT",
+  "started_at": "2026-10-04T12:00:13.615204+08:00",
+  "fetches": [
+    {
+      "url": "https://db.chunirec.net/music/What%27s+up%3F+Pop%21/379e125c378792dd",
+      "final_url": "https://db.chunirec.net/music/What%27s+up%3F+Pop%21/379e125c378792dd",
+      "http_status": 200,
+      "retrieved_at": "2026-10-04T12:00:14.121304+08:00",
+      "content_type": "text/html; charset=UTF-8",
+      "raw_file": "source.html",
+      "sha256": "42e8c0ea31b87b1f61a7f02aa83825da17ae587e2f6eede21e09e66600320ed7"
+    },
+    {
+      "url": "https://db.chunirec.net/assets/js/music.js?v=2_50_0015",
+      "final_url": "https://db.chunirec.net/assets/js/music.js?v=2_50_0015",
+      "http_status": 200,
+      "retrieved_at": "2026-10-04T12:00:14.188733+08:00",
+      "content_type": "application/javascript; charset=utf-8",
+      "raw_file": "music.js",
+      "sha256": "e2521ad1ce9654c0a70eaad1846833aa7129ef7c4fe2f1d4f43ac5ebd7affd71"
+    }
+  ],
+  "errors": [],
+  "llm_used": false,
+  "tag_pipeline_changed": false,
+  "statistics_generated_at": null,
+  "title": "What's up? Pop!",
+  "chart": {
+    "difficulty_code": "EXP",
+    "level": "14",
+    "const": "14.1",
+    "const_confirmed": false,
+    "notes": "-",
+    "evidence_locator": "chart info row: EXP"
+  },
+  "statistic_label": "BEST 枠平均別平均スコア",
+  "statistics_locator": "#urec_pdx prefix E",
+  "statistics_text_range": {
+    "start": 5618,
+    "end": 8717
+  },
+  "total_players": 11550,
+  "rank_csv_file": "rating_rank_counts.csv",
+  "rank_csv_rows": 29,
+  "rank_csv_sha256": "2cebbe513aae1dc2b0be0ed369e52aa962a8b80d413b209a7f0daac3cfa6f7c7",
+  "status": "complete",
+  "completed_at": "2026-10-04T12:00:14.236045+08:00",
+  "rows": 28,
+  "csv_file": "rating_score_table.csv",
+  "csv_sha256": "8474b67321104d4af1ff825dfb3faf4a2e0760fe88ab552a29fec10a841f93d1",
+  "csv_roundtrip_valid": true,
+  "missing_scores": 0,
+  "interpretation": "Published BEST-slot-average groups versus mean score on this chart; not a score-to-chart-rating formula.",
+  "derivation": {
+    "mode": "offline_reparse",
+    "source_folder": "379e125c378792dd_MAS",
+    "source_manifest_sha256": "6b56eaf3d7a191e260605c85cc6896ccef057579a04f77186de6c5e3a9c5e4fa",
+    "parsed_at": "2026-12-28T00:54:12.147549+08:00",
+    "source_fetches": 0,
+    "notes": "Original capture metadata and bytes retained. The archived HTML statistics for this difficulty were parsed locally."
+  }
+}

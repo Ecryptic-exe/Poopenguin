@@ -12,7 +12,7 @@ from chuni_penguin.config import Config, use_config
 from chuni_penguin.ui import copypasta
 from chuni_penguin.ui.chart_reviews import ReviewDeleteView, ReviewPrivateView
 from chuni_penguin.ui.dismiss import CloseView, dismiss_message, ensure_close
-from chuni_penguin.ui.navigation import HELP_ID, MENU_ID, main_menu_embed
+from chuni_penguin.ui.navigation import HELP_ID, main_menu_embed
 from chuni_penguin.ui.owner_view import bind_owner_view, send_view_message
 from chuni_penguin.ui.song_search import AliasOfferView
 from tests.test_panels import ctx as context_fixture
@@ -54,7 +54,7 @@ def changed(user=11, *, private=False):
         ),
     ],
 )
-async def test_direct_native_views_disable_close_without_context_send(factory):
+async def test_direct_native_views_expire_without_replacing_content(factory):
     context = SimpleNamespace(author=SimpleNamespace(id=11))
     view = factory(context)
     view.message = SimpleNamespace(
@@ -62,11 +62,7 @@ async def test_direct_native_views_disable_close_without_context_send(factory):
     )
     await view.on_timeout()
     assert view.is_finished()
-    assert all(
-        item.disabled for item in view.walk_children() if hasattr(item, "disabled")
-    )
-    assert view.message.edit.call_args.kwargs["view"] is view
-    assert "/menu" in view.message.edit.call_args.kwargs["content"]
+    assert view.message.edit.call_args.kwargs == {"view": None}
 
 
 @pytest.mark.asyncio
@@ -102,7 +98,8 @@ async def test_timeout_refreshes_private_response_without_channel_edit():
     await view.on_timeout()
     latest.edit_original_response.assert_awaited_once()
     forbidden.assert_not_awaited()
-    assert view.is_finished() and all(item.disabled for item in view.children)
+    assert view.is_finished()
+    assert latest.edit_original_response.call_args.kwargs == {"view": None}
 
 
 @pytest.mark.asyncio
@@ -158,7 +155,7 @@ async def test_close_denial_after_acknowledgement_is_ephemeral():
 
 
 @pytest.mark.asyncio
-async def test_cleanup_hook_runs_and_new_controls_are_also_disabled():
+async def test_cleanup_hook_runs_and_new_controls_are_also_removed():
     view = discord.ui.View(timeout=120)
     cleanup = AsyncMock()
     view.on_timeout = cleanup
@@ -171,7 +168,7 @@ async def test_cleanup_hook_runs_and_new_controls_are_also_disabled():
     )
     await view.on_timeout()
     cleanup.assert_awaited_once()
-    assert len(view.children) == 2 and all(item.disabled for item in view.children)
+    assert view.message.edit.call_args.kwargs == {"view": None}
     assert view.timeout == 120
 
 
@@ -190,16 +187,14 @@ async def test_dailyupdate_does_not_opt_into_new_lifecycle():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("language", ["english", "chinese"])
-async def test_only_requested_menu_sentence_is_removed(ctx, language):
+async def test_menu_keeps_categories_without_instructions(ctx, language):
     with use_config(Config.from_mapping({"fun": {"language": language}})):
         text = main_menu_embed(ctx).description
         assert "每個子面板" not in text and "every subpanel" not in text
-        assert "`/`" in text
-        assert (
-            "Choose a feature below." in text
-            if language == "english"
-            else "點下方按鈕選功能。" in text
-        )
+        assert "`/`" not in text
+        assert "Choose a feature below." not in text
+        assert "點下方按鈕選功能。" not in text
+        assert ("Calculators" if language == "english" else "計算工具") in text
 
 
 def mention_bot(ctx, text, *, image=False, ai=None):
@@ -237,10 +232,10 @@ async def test_bare_mention_opens_shared_menu_and_can_visit_help(ctx, text):
     help_button = next(item for item in view.children if item.custom_id == HELP_ID)
     await help_button.callback(panel_interaction(ctx))
     manual = ctx.panel_session.active_view
-    await next(item for item in manual.children if item.custom_id == MENU_ID).callback(
-        panel_interaction(ctx)
+    assert not any(
+        item.custom_id == "penguin:navigation:menu" for item in manual.children
     )
-    assert ctx.panel_session.route.section == "home" and ctx.new_private_messages == []
+    assert manual is not view and view.is_finished() and ctx.new_private_messages == []
     message.channel.send.assert_not_awaited()
 
 
@@ -261,11 +256,11 @@ async def test_explicit_help_and_ai_mentions_keep_their_meaning(ctx):
 
 
 @pytest.mark.asyncio
-async def test_unknown_mention_without_ai_points_to_menu(ctx):
+async def test_unknown_mention_without_ai_points_to_help(ctx):
     cog, message = mention_bot(ctx, "<@42> unknown-test-command")
     await cog._handle_mention(message)
-    assert "/menu" in message.channel.send.call_args.args[0]
-    assert "help" not in message.channel.send.call_args.args[0]
+    assert "/help" in message.channel.send.call_args.args[0]
+    assert "/menu" not in message.channel.send.call_args.args[0]
 
 
 @pytest.mark.asyncio

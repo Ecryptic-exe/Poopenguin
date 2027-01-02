@@ -47,10 +47,10 @@ def now_playing(session: VoiceSession, language: str | None = None) -> str:
     if track.duration is not None:
         position += f" / {_duration(track.duration)}"
     title = discord.utils.escape_markdown(track.title[:150])
-    return f"{tr(language, status)}　[{title}]({track.url})　`{position}`"
+    return f"**[{title}]({track.url})**\n{tr(language, status)} · `{position}`"
 
 
-def queue_embed(session: VoiceSession) -> discord.Embed:
+def queue_embed(session: VoiceSession, language: str | None = None) -> discord.Embed:
     lines = []
     width = min(110, 3500 // max(1, len(session.queue)) - 8)
     for index, entry in enumerate(session.queue, 1):
@@ -58,12 +58,13 @@ def queue_embed(session: VoiceSession) -> discord.Embed:
         if len(title) > width:
             title = title[:width].rstrip("\\") + "…"
         lines.append(f"{index}. {title}")
-    language = get_chunithm_language(session.channel)
-    pending = tr(language, "pending", count=len(session.queue))
-    listing = "\n".join(lines) or tr(language, "empty")
+    language = language or get_chunithm_language(session.channel)
+    description = now_playing(session, language)
+    if lines:
+        description += "\n\n" + "\n".join(lines)
     return discord.Embed(
-        title=tr(language, "queue"),
-        description=f"{now_playing(session, language)}\n\n**{pending}**\n{listing}",
+        title=f"{tr(language, 'queue')} · {len(lines)}",
+        description=description,
     ).set_footer(text=tr(language, session.mode))
 
 
@@ -103,13 +104,7 @@ class ControlView(VoiceView):
     def render(self) -> discord.Embed:
         session = self.session
         language = get_chunithm_language(session.channel)
-        self.previous.label = tr(language, "previous")
-        self.skip.label = tr(language, "next")
         self.leave.label = tr(language, "leave")
-        self.queue.label = tr(language, "queue")
-        self.now.label = tr(language, "now")
-        self.add.label = tr(language, "add")
-        self.search.label = tr(language, "search")
         self.mode.label = tr(language, session.mode)
         self.mode.emoji = {
             PlaybackMode.OFF: "➡️",
@@ -128,15 +123,10 @@ class ControlView(VoiceView):
         )
         self.pause.emoji = "▶️" if session.mix.music_paused else "⏸️"
         embed = discord.Embed(
-            title=tr(language, "controls"),
             description=now_playing(session, language),
             color=discord.Color.blurple(),
         )
-        if session.closed or self.is_finished():
-            for button in self.children:
-                if isinstance(button, discord.ui.Button):
-                    button.disabled = True
-        else:
+        if not session.closed:
             embed.set_footer(
                 text=tr(
                     language,
@@ -144,7 +134,6 @@ class ControlView(VoiceView):
                     count=len(session.queue),
                     state=tr(language, "on" if session.tts_enabled else "off"),
                     language=tr(language, f"voice_{session.tts_language}"),
-                    mode=self.mode.label,
                 )
             )
         return embed
@@ -167,7 +156,9 @@ class ControlView(VoiceView):
             revision = self._revision
             try:
                 await self.message.edit(
-                    embed=self.render(), view=self, allowed_mentions=NO_MENTIONS
+                    embed=self.render(),
+                    view=None if self.session.closed or self.is_finished() else self,
+                    allowed_mentions=NO_MENTIONS,
                 )
             except discord.HTTPException:
                 self.stop()
@@ -219,7 +210,7 @@ class ControlView(VoiceView):
     async def queue(self, interaction: discord.Interaction, button: discord.ui.Button):
         self._member(interaction, "queue")
         await interaction.response.send_message(
-            embed=queue_embed(self.session),
+            embed=queue_embed(self.session, get_chunithm_language(interaction)),
             ephemeral=True,
             allowed_mentions=NO_MENTIONS,
         )
@@ -228,21 +219,33 @@ class ControlView(VoiceView):
     async def now(self, interaction: discord.Interaction, button: discord.ui.Button):
         self._member(interaction, "nowplaying")
         await interaction.response.send_message(
-            now_playing(self.session), ephemeral=True, allowed_mentions=NO_MENTIONS
+            now_playing(self.session, get_chunithm_language(interaction)),
+            ephemeral=True,
+            allowed_mentions=NO_MENTIONS,
         )
 
     @discord.ui.button(emoji="➕", row=1)
     async def add(self, interaction: discord.Interaction, button: discord.ui.Button):
         member = self._member(interaction, "add")
         await interaction.response.send_modal(
-            TrackForm(self.cog, self.cog.playback_target(member), "add")
+            TrackForm(
+                self.cog,
+                self.cog.playback_target(member),
+                "add",
+                get_chunithm_language(interaction),
+            )
         )
 
     @discord.ui.button(emoji="🔍", row=1)
     async def search(self, interaction: discord.Interaction, button: discord.ui.Button):
         member = self._member(interaction, "search")
         await interaction.response.send_modal(
-            TrackForm(self.cog, self.cog.playback_target(member), "search")
+            TrackForm(
+                self.cog,
+                self.cog.playback_target(member),
+                "search",
+                get_chunithm_language(interaction),
+            )
         )
 
     @discord.ui.button(emoji="➡️", row=1)
@@ -252,9 +255,13 @@ class ControlView(VoiceView):
 
 class TrackForm(discord.ui.Modal):
     def __init__(
-        self, cog: MediaVoice, target: PlaybackTarget, command: Literal["add", "search"]
+        self,
+        cog: MediaVoice,
+        target: PlaybackTarget,
+        command: Literal["add", "search"],
+        language: str | None = None,
     ):
-        language = get_chunithm_language(target.channel)
+        language = language or get_chunithm_language(target.channel)
         super().__init__(
             title=tr(language, "add" if command == "add" else "search_title"),
             timeout=120,
@@ -273,7 +280,12 @@ class TrackForm(discord.ui.Modal):
         member = self.cog.component_member(interaction, self.command)
         await interaction.response.defer(thinking=True, ephemeral=True)
         text, view = await self.cog.request_track(
-            member, interaction.channel, self.query.value, self.command, self.target
+            member,
+            interaction.channel,
+            self.query.value,
+            self.command,
+            self.target,
+            language=get_chunithm_language(interaction),
         )
         if view is None:
             await interaction.followup.send(
@@ -301,6 +313,7 @@ class SearchResults(VoiceView):
         tracks: list[Track],
         owner_id: int,
         command: str,
+        language: str | None = None,
     ):
         super().__init__(timeout=120)
         self.cog = cog
@@ -310,7 +323,7 @@ class SearchResults(VoiceView):
         self.command = command
         self._selecting = False
         self.select = discord.ui.Select(
-            placeholder=tr(target.channel, "select"),
+            placeholder=tr(language or target.channel, "select"),
             options=[
                 discord.SelectOption(
                     label=track.title[:100],
@@ -354,7 +367,11 @@ class SearchResults(VoiceView):
         try:
             await interaction.response.defer()
             confirmation = await self.cog.add_video(
-                member, interaction.channel, self.target, track
+                member,
+                interaction.channel,
+                self.target,
+                track,
+                language=get_chunithm_language(interaction),
             )
             self.stop()
             await interaction.edit_original_response(
